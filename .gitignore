@@ -1,0 +1,21 @@
+# virtual environment
+.venv/
+
+# data never goes into Git
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# experiment tracking output
+mlruns/
+mlartifacts/
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# secrets
+.env
