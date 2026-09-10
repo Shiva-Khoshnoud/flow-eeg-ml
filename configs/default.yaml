@@ -1,0 +1,31 @@
+data:
+  raw_dir: data/raw
+  processed_dir: data/processednotepad 
+  sfreq: 250                   # sampling rate in Hz
+  n_channels: 32
+  n_minutes: 25
+  segments_file: data/raw/IntervalOnsets.xlsx
+  exclude_subjects: [8, 24]    # excluded in the paper (one gamer, one non-gamer)
+  session_minutes: 25
+  segment_minutes: 4
+
+synthetic:
+  n_subjects: 12
+  n_minutes: 10
+  effect_size: 0.6
+  seed: 42
+
+features:
+  n_microstates: 6
+  min_segment_length: 4
+
+cv:
+  n_splits: 5
+  seed: 42
+
+dl:
+  window_s: 4
+  resample_hz: 128
+  epochs: 30
+  batch_size: 64
+  lr: 0.001
