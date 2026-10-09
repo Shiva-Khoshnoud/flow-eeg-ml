@@ -41,10 +41,31 @@ def validate_segments(seg, session_minutes, segment_minutes):
             raise DataError(f"subject {subject}: segments overlap")
 
 
-def load_segments(cfg):
-    """Read the Excel file named in the config, reshape it, check it, return it."""
+def load_segments(cfg, with_eeg_only=False):
+    """Read the Excel file named in the config, reshape it, check it, return it.
+
+    with_eeg_only=True also drops subjects listed under data.missing_eeg (no EEG yet)."""
     d = cfg["data"]
     wide = pd.read_excel(PROJECT_ROOT / d["segments_file"])
-    seg = wide_to_long(wide, d["exclude_subjects"])
+    exclude = list(d["exclude_subjects"])
+    if with_eeg_only:
+        exclude += list(d.get("missing_eeg", []))
+    seg = wide_to_long(wide, exclude)
     validate_segments(seg, d["session_minutes"], d["segment_minutes"])
     return seg
+
+
+def cut_segments(raw, seg_subject):
+    """Cut one subject's clean 25-min recording into its three 4-min state segments.
+
+    seg_subject: the rows of the segment table for this subject.
+    Returns {state: Raw}. Times are minutes from the start of the recording.
+    """
+    out = {}
+    for _, r in seg_subject.iterrows():
+        tmin, tmax = r["start_min"] * 60, r["end_min"] * 60
+        if tmax > raw.times[-1] + 1 / raw.info["sfreq"]:
+            raise DataError(f"subject {r['subject']}: {r['state']} ends at {r['end_min']} min, "
+                            f"recording ends at {raw.times[-1] / 60:.2f} min")
+        out[r["state"]] = raw.copy().crop(tmin, tmax, include_tmax=False)
+    return out

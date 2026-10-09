@@ -1,6 +1,6 @@
 data:
   raw_dir: data/raw
-  processed_dir: data/processednotepad 
+  processed_dir: data/processed
   sfreq: 250                   # sampling rate in Hz
   n_channels: 32
   n_minutes: 25
@@ -8,6 +8,27 @@ data:
   exclude_subjects: [8, 24]    # excluded in the paper (one gamer, one non-gamer)
   session_minutes: 25
   segment_minutes: 4
+  cartool_dir: data/raw/cartool_bdf   # Shiva's cleaned 230-s segments used in the paper (43 subjects)
+  missing_eeg: [36, 43, 44]    # in the segment table but no BrainVision files yet (EEGLAB .set to add later)
+
+preprocess:
+  extra_channels: {ECG: ecg, RP: misc}
+  online_reference: Fz        # recorded reference electrode, added back as a channel
+  montage: standard_1020
+  l_freq: 1.0                 # high-pass (Hz)
+  h_freq: 40.0                # low-pass (Hz)
+  notch: null                 # not needed below 50 Hz
+  resample_hz: 250
+  bad_z: 8.0                  # robust z of 20-40 Hz SD above this = noisy (muscle alone is left to ICA)
+  flat_uv: 0.5                # channel SD below this (µV) = flat
+  min_corr: 0.4               # highest correlation with any other channel below this = bad
+  max_bad_channels: 4         # more than this -> stop and look at the subject
+  asr_cutoff: 20
+  ica_max_iter: 500
+  iclabel_remove: [eye blink, muscle artifact, heart beat, line noise, channel noise]
+  iclabel_threshold: 0.8
+  max_abs_uv: null            # null = off. A number (µV) marks 1-s windows above it as BAD
+  seed: 42
 
 synthetic:
   n_subjects: 12
@@ -17,7 +38,15 @@ synthetic:
 
 features:
   n_microstates: 6
-  min_segment_length: 4
+  microstate_band: [1.0, 40.0]  # Hz; 1-40 as in the paper (Cartool). A 2-20 Hz version gave the same conclusions
+  n_init_individual: 20         # k-means restarts, individual segmentation (per subject and state)
+  n_init_group: 100             # k-means restarts, group segmentation (per state) and combined maps
+  template_file: templates/microstate_templates_k6_cartool.npz   # 1-40 Hz + spatial filter; labels carried over from Shiva's labelling
+  chunk_s: 30                   # features computed on 30-s chunks (8 per 4-min segment)
+  min_corr: 0.5                 # back-fitting: samples with |spatial r| < 0.5 to every map get no label (as in Cartool)
+  reject_segments_up_to: 4      # Cartool fitting log: "Rejecting segment less or equal to: 4" (time frames)
+  spatial_filter: true          # Cartool "Spatial Interseptile Weighted Mean", applied before segmentation and fitting
+  map_names: [A, B, C, D, E, F]
 
 cv:
   n_splits: 5

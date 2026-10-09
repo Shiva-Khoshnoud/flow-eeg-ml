@@ -9,3 +9,8 @@ pyyaml
 joblib
 pytest
 openpyxl
+meegkit
+python-picard
+mne-icalabel
+onnxruntime
+pingouin
