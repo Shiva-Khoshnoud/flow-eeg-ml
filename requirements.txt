@@ -5,6 +5,7 @@ scikit-learn
 mne
 pycrostates
 matplotlib
+shap
 pyyaml
 joblib
 pytest
