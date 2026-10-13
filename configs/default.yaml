@@ -53,8 +53,17 @@ cv:
   seed: 42
 
 dl:
-  window_s: 4
-  resample_hz: 128
-  epochs: 30
+  # EEGNet (Branch B, approved 2026-10-12)
+  resample_hz: 128          # EEGNet's standard rate; data are 1-40 Hz
+  window_s: 4               # 512 samples per window
+  train_step_s: 2           # 50% overlap for training windows; validation/test windows don't overlap
+  F1: 8                     # temporal filters
+  D: 2                      # spatial filters per temporal filter
+  F2: 16                    # separable filters
+  kern_len: 64              # temporal filter length (0.5 s)
+  dropout: 0.25
   batch_size: 64
   lr: 0.001
+  max_epochs: 300
+  patience: 50              # stop after 50 epochs without a better validation loss; best weights kept
+  val_fraction: 0.2         # share of training participants used for early stopping
