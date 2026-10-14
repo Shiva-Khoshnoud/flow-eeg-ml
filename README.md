@@ -29,7 +29,8 @@ the states themselves (see [Limitations](#limitations)).
 - **Participants:** 40 analysed. Participants 8 and 24 are excluded as in the paper; 36, 43 and 44
   are available only as EEGLAB files and not yet included.
 - **Not in this repository:** raw and processed data (`data/` is git-ignored). Use is covered by the
-  study's ethics approval (IGPP-2019-01); sharing derived results publicly is still to be confirmed.
+  study's ethics approval (IGPP-2019-01), and public sharing of derived results (group-level results,
+  figures and microstate maps) has been confirmed.
 
 ## Pipeline
 
@@ -157,7 +158,7 @@ src/flowml/              library code (preprocessing, features, models, evaluati
 scripts/                 one script per analysis step (see below)
 tests/                   unit tests (pytest)
 reports/                 figures
-templates/               microstate maps (not committed yet)
+templates/               microstate maps (Cartool group maps of the paper and derived templates)
 data/                    raw and processed data (git-ignored)
 ```
 

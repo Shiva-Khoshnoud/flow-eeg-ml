@@ -62,5 +62,5 @@ breathing-rate variability toward frustration in 27 of 40 (uncorrected sign test
 ## Data protection
 
 Raw and processed data are not part of the repository. The models and features are derived from
-personal physiological data collected under ethics approval IGPP-2019-01; public release of derived
-results is pending confirmation.
+personal physiological data collected under ethics approval IGPP-2019-01; public sharing of derived
+results has been confirmed. Per-participant data and trained per-person models are not published.
