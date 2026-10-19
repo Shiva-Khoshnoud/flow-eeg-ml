@@ -73,20 +73,3 @@ def anova_table(df, names):
                 **{f"mean_{c}": means.loc[c, "mean"] for c in CONDITIONS},
             })
     return pd.DataFrame(out)
-
-
-def transition_anova(trans, names, target, direction):
-    """3 x 5 RM ANOVA on transitions to (direction='to') or from ('from') one target map."""
-    t = names.index(target)
-    rows = []
-    for subj, by_cond in trans.items():
-        for cond, M in by_cond.items():
-            for j, other in enumerate(names):
-                if j == t:
-                    continue
-                val = M[j, t] if direction == "to" else M[t, j]
-                pair = f"{other}to{target}" if direction == "to" else f"{target}to{other}"
-                rows.append({"subject": subj, "condition": cond, "pair": pair, "p": val})
-    d = pd.DataFrame(rows)
-    a = pg.rm_anova(d, dv="p", within=["condition", "pair"], subject="subject", effsize="np2")
-    return d, a
