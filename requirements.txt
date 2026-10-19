@@ -1,6 +1,7 @@
 numpy
 scipy
 pandas
+pyarrow           # needed to read/write .parquet feature tables
 scikit-learn
 mne
 pycrostates
