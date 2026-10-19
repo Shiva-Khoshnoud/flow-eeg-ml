@@ -3,7 +3,7 @@
 Detecting the flow state from EEG, heart and breathing signals recorded during video-game play.
 Built on the data of Khoshnoud, Alvarez Igarzábal & Wittmann (2026), *Brain Topography* 39:93.
 
-**Status (14 Oct 2026):** analysis complete for 40 participants; production components (CLI, API,
+**Status (19 Oct 2026):** analysis complete for 40 participants; production components (CLI, API,
 Docker, CI) not yet built. See [MODEL_CARD.md](MODEL_CARD.md) for intended use and limitations.
 
 ## Summary
@@ -24,8 +24,10 @@ the states themselves (see [Limitations](#limitations)).
 - **Study:** participants played *Thumper* for 25 minutes; EEG (32 channels, BrainVision, 1000 Hz),
   ECG and respiration were recorded.
 - **Labels:** three 4-minute segments per participant: boredom, flow and frustration, taken from
-  `data/raw/IntervalOnsets.xlsx`. Boredom is always the first segment; flow came before frustration
-  in 25 of 40 participants. The remaining 13 minutes are unlabelled gameplay.
+  `data/raw/IntervalOnsets.xlsx`. Boredom is always the first segment, so it would be confounded with
+  time in session; it is left out of all classification analyses, which compare **flow vs
+  frustration**. Flow came before frustration in 25 of 40 participants. The remaining 13 minutes are
+  unlabelled gameplay.
 - **Participants:** 40 analysed. Participants 8 and 24 are excluded as in the paper; 36, 43 and 44
   are available only as EEGLAB files and not yet included.
 - **Not in this repository:** raw and processed data (`data/` is git-ignored). Use is covered by the
@@ -60,7 +62,7 @@ the states themselves (see [Limitations](#limitations)).
 - **Within people:** each 4-minute segment is split into three 60-s blocks with 30-s gaps. Models are
   trained on 2 + 2 blocks and tested on the held-out 1 + 1 (all 9 combinations). The score is
   paired accuracy: is the flow block ranked above the frustration block?
-- **Controls for time in session:** a time-only baseline, results split by condition order, and an
+- **Controls for time in session:** a time-only model, results split by condition order, and an
   order-balanced score on which a model that only tracks time scores exactly 0.5.
 - **Significance:** permutation tests (labels shuffled within participant), sign tests across
   participants.
@@ -73,21 +75,7 @@ including the flow effects (map E lower; B and F higher; C lower). A cross-fit o
 maps to every condition's EEG showed that the parameters depend mainly on which map set is fitted
 (partial η² ≈ 0.5) rather than on which condition the EEG comes from (≈ 0.03).
 
-### 2. Flow vs non-flow in new people (30-s chunks)
-
-| Features | Balanced accuracy |
-|---|---|
-| Microstates (logistic regression, random forest, several variants) | 0.52–0.54 |
-| Tuned random forest + SHAP top 8 | 0.54 |
-| EEGNet on raw EEG | 0.54 |
-| Heart + breathing | 0.60 (p = 0.015) |
-| Time in session only | 0.71 |
-
-Physiology is above chance but below the time-only model; most of its gain comes from separating
-flow from boredom, which is always the first segment. EEGNet learns the training participants but its
-validation loss rises from the first epochs (`reports/eegnet_loss_curves.png`).
-
-### 3. Flow vs frustration in new people (120-s windows)
+### 2. Flow vs frustration in new people (120-s windows)
 
 Order-balanced paired accuracy (chance and time-only = 0.50):
 
@@ -97,11 +85,17 @@ Order-balanced paired accuracy (chance and time-only = 0.50):
 | Microstates | 0.58 | 0.20 |
 | EEG frequency | 0.65 | 0.095 |
 | EEG frequency + complexity | 0.67 | 0.065 |
+| EEGNet on raw EEG (30-s chunks) | 0.63 | 0.15* |
 
-None is significant. The frequency models gain mainly in participants whose flow segment came first;
+\* sign test over participants (25 of 40 correct); the permutation test was not run for EEGNet
+because each run takes about 80 minutes.
+
+None is significant. EEGNet's validation loss rose from the first epochs in every fold, so the kept
+models are barely trained (best epoch 1–2 of about 50; chunk balanced accuracy 0.54,
+`reports/eegnet_loss_curves.png`). The frequency models gain mainly in participants whose flow segment came first;
 theta power falls over the session, and participants with flow second are at chance (0.53).
 
-### 4. Flow vs frustration within people (main result)
+### 3. Flow vs frustration within people
 
 Paired accuracy over 40 participants, temporal EEG features excluded (possible muscle activity):
 
@@ -122,7 +116,7 @@ SHAP analysis of the within-person models (`reports/within_person_shap_*_notempo
   (central and occipital 29/40, parietal 28/40; sign test p = 0.006–0.017, uncorrected), and higher
   breathing-rate variability pushes toward frustration (27/40, p = 0.04).
 
-### 5. Group-level physiology (each participant's flow vs frustration average)
+### 4. Group-level physiology (each participant's flow vs frustration average)
 
 | Measure | Participants | Sign test |
 |---|---|---|
@@ -130,13 +124,14 @@ SHAP analysis of the within-person models (`reports/within_person_shap_*_notempo
 | Breathing-rate variability lower in flow | 29 / 40 | p = 0.006 |
 | Occipital theta power higher in flow | 31 / 40 | p = 0.0007 |
 
-All three point the same way whether flow came before or after frustration. HF was computed on 2-minute windows; on fixed 120-s windows the
-count is 26/40. Lower HF variability in flow is consistent with reduced parasympathetic activity
+All three point the same way whether flow came before or after frustration. HF was computed on
+2-minute windows; on fixed 120-s windows the count is 26/40. Lower HF variability in flow is consistent with reduced parasympathetic activity
 reported in Khoshnoud et al. (2022).
 
 ## Limitations
 
-- **Time in session.** Boredom is always first and flow precedes frustration in 25 of 40 participants.
+- **Time in session.** Boredom is always first (and therefore excluded), and flow precedes frustration
+  in 25 of 40 participants.
   Many signals drift over a session (theta falls, alpha rises), so time can mimic state effects. Results
   above are reported with time and order controls.
 - **One segment per state.** Each state is a single continuous 4-minute recording, so any two
@@ -177,21 +172,17 @@ Run in this order (each script's docstring lists its outputs):
 | Step | Script |
 |---|---|
 | Clean EEG | `python scripts/preprocess_all.py` |
-| Time-only baseline | `python scripts/time_baseline.py` |
 | Paper replication | `python scripts/replicate_with_paper_maps.py`, `python scripts/crossfit_check.py` |
 | Microstate features | `python scripts/microstate_features.py python` |
-| Flow vs non-flow (microstates) | `python scripts/flow_vs_nonflow_undersampled.py`, `python scripts/flow_vs_nonflow_rf_shap.py --n-perm 0` |
-| EEGNet | `python scripts/flow_vs_nonflow_eegnet.py`, `python scripts/plot_eegnet_history.py` |
 | Heart + breathing features | `python scripts/physio_features.py`, `python scripts/physio_features.py --window-s 120` |
-| Flow vs non-flow (physiology) | `python scripts/flow_vs_nonflow_physio.py`, `python scripts/physio_vs_time_check.py` |
 | EEG frequency + complexity | `python scripts/eeg_spectral_features.py` |
 | Flow vs frustration, new people | `python scripts/flow_vs_frustration.py`, `python scripts/flow_vs_frustration_120s.py` |
+| EEGNet, new people | `python scripts/flow_vs_frustration_eegnet.py`, `python scripts/plot_eegnet_history.py` |
 | Flow vs frustration, within people | `python scripts/physio_full_signals.py`, `python scripts/within_person.py`, `python scripts/within_person_shap.py` |
 
 Known gap: `microstate_features.py` reads reference maps and individual maps from `data/processed/`
 (`templates_cartool.npz`, `indiv_cartool.pkl`) that were produced during the exploratory phase; a
-script that regenerates them is still to be added. `microstate_classify.py`,
-`microstate_permutation.py` and `flow_vs_nonflow.py` are superseded by the scripts above.
+script that regenerates them is still to be added.
 
 ## Reference
 

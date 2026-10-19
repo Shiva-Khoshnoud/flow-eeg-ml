@@ -1,9 +1,9 @@
-"""EEGNet (Lawhern et al., 2018, J. Neural Eng. 15:056013) for flow vs non-flow on raw EEG.
+"""EEGNet (Lawhern et al., 2018, J. Neural Eng. 15:056013) for flow vs frustration on raw EEG.
 
 Data preparation (no labels used, nothing shared between participants):
   clean recording -> EEG channels -> three 4-min segments -> resample to 128 Hz
-  -> z-score every channel on all of the participant's own data -> 30-s chunks
-  (numbered exactly like the microstate chunks, so the same undersampled chunks can be used).
+  -> z-score every channel on all of the participant's own segments that are passed in -> 30-s
+  chunks (numbered exactly like the microstate chunks).
 Windows: 4 s, cut inside each chunk (2-s steps for training, no overlap for validation/test).
 Training (inside each outer fold): 20% of the training participants are held out for early
 stopping on validation loss; the weights of the best validation epoch are kept.
@@ -158,7 +158,7 @@ def train_eegnet(Xtr, ytr, Xva, yva, cfg, seed, log=print):
 
 
 def run_eegnet_cv(chunks, meta, folds, cfg, seed=42, positive="flow", only_folds=None, log=print):
-    """chunks/meta: the kept (undersampled) chunks of all participants; meta has target.
+    """chunks/meta: the chunks of all participants; meta has target ('flow' / 'non-flow').
     folds: {fold: list of test subjects}. Returns summary, chunk predictions, AUC, fold table,
     histories, models."""
     dl = cfg["dl"]

@@ -1,4 +1,5 @@
-"""Training vs validation loss per fold for the EEGNet run (data/processed/eegnet_history.csv).
+"""Training vs validation loss per fold for the EEGNet flow vs frustration run
+(data/processed/eegnet_history.csv).
     python scripts/plot_eegnet_history.py"""
 import matplotlib
 matplotlib.use("Agg")

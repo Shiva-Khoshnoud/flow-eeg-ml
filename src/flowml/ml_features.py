@@ -63,23 +63,7 @@ def normalize_within_subject(feat, columns, by=("fold", "subject")):
 
 
 def add_flow_label(feat):
-    """Binary target: 'flow' vs 'non-flow' (boredom + frustration)."""
+    """Binary target: 'flow' vs 'non-flow' (the other state; frustration in this project)."""
     out = feat.copy()
     out["target"] = np.where(out["state"] == "flow", "flow", "non-flow")
     return out
-
-
-def undersample_nonflow(feat, seed, target_col="target", positive="flow"):
-    """Per participant: keep all flow chunks and a random selection of the same number of
-    non-flow chunks (boredom and frustration chunks pooled). The same chunks are kept in every
-    fold (selection by subject/state/chunk), so folds stay comparable."""
-    rng = np.random.default_rng(seed)
-    keys = feat[["subject", "state", "chunk", target_col]].drop_duplicates()
-    keep = []
-    for subject, g in keys.groupby("subject"):
-        pos = g[g[target_col] == positive]
-        neg = g[g[target_col] != positive]
-        take = neg.iloc[rng.choice(len(neg), size=min(len(pos), len(neg)), replace=False)]
-        keep.append(pd.concat([pos, take]))
-    keep = pd.concat(keep)[["subject", "state", "chunk"]]
-    return feat.merge(keep, on=["subject", "state", "chunk"], how="inner")
