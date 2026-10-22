@@ -1,15 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from flowml.within_person import control_periods, within_person_scores
-
-
-def test_control_periods_avoid_labelled_segments():
-    seg = pd.DataFrame({"state": ["boredom", "flow", "frustration"], "start_min": [0, 6, 14], "end_min": [4, 10, 18]})
-    a, b = control_periods(seg, 25)
-    for s in (a, b):
-        assert not any(s < r.end_min and s + 4 > r.start_min for r in seg.itertuples())
-    assert b - a == 8                                     # same distance as flow -> frustration
+from flowml.within_person import within_person_scores
 
 
 def test_within_person_scores_separable_vs_identical():

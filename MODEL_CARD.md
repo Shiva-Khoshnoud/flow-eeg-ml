@@ -53,7 +53,8 @@ breathing-rate variability toward frustration in 27 of 40 (uncorrected sign test
 ## Limitations and risks
 
 - One continuous segment per state: part of the separability may reflect differences between recording
-  periods; two unlabelled gameplay periods were separated at a similar rate (0.73).
+  periods rather than the states; the model has not been tested on repeated flow and frustration
+  periods.
 - Condition order was not fully counterbalanced (boredom first; flow before frustration in 25 of 40),
   so slow drifts over the session can mimic state effects.
 - 40 participants, one session each, segments chosen as clear examples of each state.

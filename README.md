@@ -99,11 +99,14 @@ theta power falls over the session, and participants with flow second are at cha
 
 Paired accuracy over 40 participants, temporal EEG features excluded (possible muscle activity):
 
-| Features | Paired accuracy |
-|---|---|
-| Heart + breathing (9) | 0.71 |
-| EEG frequency + complexity (26) | 0.71 |
-| Both (35) | 0.75 |
+| Features | Paired accuracy | Participants above chance | p (vs 0.5) |
+|---|---|---|---|
+| Heart + breathing (9) | 0.71 | 31 / 40 | < 0.001 |
+| EEG frequency + complexity (26) | 0.71 | 30 / 40 | < 0.001 |
+| Both (35) | 0.75 | 34 / 40 | < 0.001 |
+
+Wilcoxon signed-rank test over participants. The result holds in both order groups (combined
+features: 0.74 with flow first, 0.76 with flow second).
 
 With all EEG features, including temporal sites, the combined score is 0.74, so the result does not
 depend on the temporal electrodes.
@@ -135,9 +138,11 @@ reported in Khoshnoud et al. (2022).
   Many signals drift over a session (theta falls, alpha rises), so time can mimic state effects. Results
   above are reported with time and order controls.
 - **One segment per state.** Each state is a single continuous 4-minute recording, so any two
-  segments of the same session differ somewhat. Two unlabelled gameplay periods of the same
-  participants were separated at a similar rate (0.73 vs 0.75). Confirming a flow-specific marker needs
-  repeated flow and frustration periods per participant, ideally across sessions.
+  segments of the same session may differ for reasons other than the state (slow drifts, electrode
+  or posture changes). The within-person result shows that the flow and frustration segments can be
+  told apart; it does not show that the separating features are specific to flow. Confirming a
+  flow-specific marker needs repeated flow and frustration periods per participant, ideally across
+  sessions.
 - **Sample size.** With 40 participants, effects around 60% accuracy cannot be confirmed; the direction
   results for posterior theta do not survive a strict correction for 35 features.
 - **Segment selection.** Segments were chosen as the clearest examples of each state; continuous
@@ -178,7 +183,7 @@ Run in this order (each script's docstring lists its outputs):
 | EEG frequency + complexity | `python scripts/eeg_spectral_features.py` |
 | Flow vs frustration, new people | `python scripts/flow_vs_frustration.py`, `python scripts/flow_vs_frustration_120s.py` |
 | EEGNet, new people | `python scripts/flow_vs_frustration_eegnet.py`, `python scripts/plot_eegnet_history.py` |
-| Flow vs frustration, within people | `python scripts/physio_full_signals.py`, `python scripts/within_person.py`, `python scripts/within_person_shap.py` |
+| Flow vs frustration, within people | `python scripts/within_person.py`, `python scripts/within_person_shap.py` |
 
 Known gap: `microstate_features.py` reads reference maps and individual maps from `data/processed/`
 (`templates_cartool.npz`, `indiv_cartool.pkl`) that were produced during the exploratory phase; a

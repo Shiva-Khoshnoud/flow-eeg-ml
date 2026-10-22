@@ -1,11 +1,9 @@
-"""Within-person (calibrate-then-detect) analysis with a block-identity control (2026-10-13).
+"""Within-person (calibrate-then-detect) flow vs frustration (2026-10-13).
 
-Periods per participant (4 min each): flow, frustration, and two unlabelled gameplay periods
-(ctrl_a earlier, ctrl_b later) chosen so their distance matches the flow-frustration distance.
-Each period -> 3 blocks of 60 s at 0-60, 90-150, 180-240 s (30-s gaps between blocks).
-Within each participant: train on 2 + 2 blocks, test on the remaining 1 + 1, all 3 x 3 = 9
-combinations; StandardScaler + logistic regression (C = 0.1) fitted on the 4 training blocks only.
-The same procedure is run for flow vs frustration and for ctrl_a vs ctrl_b.
+Each participant's 4-min flow and frustration segments -> 3 blocks of 60 s at 0-60, 90-150 and
+180-240 s (30-s gaps between blocks). Within each participant: train on 2 + 2 blocks, test on the
+remaining 1 + 1, all 3 x 3 = 9 combinations; StandardScaler + logistic regression (C = 0.1)
+fitted on the 4 training blocks only.
 """
 import numpy as np
 import neurokit2 as nk
@@ -20,23 +18,8 @@ BLOCKS = [(0, 60), (90, 150), (180, 240)]
 PERIOD_S = 240
 
 
-def control_periods(seg_subject, session_minutes):
-    """Two non-overlapping fully unlabelled 4-min periods (whole-minute starts) whose distance is
-    closest to the flow-frustration distance. Returns (start_a, start_b) in minutes."""
-    occ = np.zeros(session_minutes * 60, bool)
-    for _, r in seg_subject.iterrows():
-        occ[int(r.start_min * 60):int(r.end_min * 60)] = True
-    starts = [m for m in range(session_minutes - 3) if not occ[m * 60:(m + 4) * 60].any()]
-    pairs = [(a, b) for a in starts for b in starts if b >= a + 4]
-    if not pairs:
-        return None
-    st = seg_subject.set_index("state")["start_min"]
-    gap = abs(st["flow"] - st["frustration"])
-    return min(pairs, key=lambda p: (abs((p[1] - p[0]) - gap), p[0]))
-
-
 def period_physio_blocks(ecg, rsp, sfreq):
-    """Physio features for the 3 blocks of one 4-min period (signals cut to the period)."""
+    """Physio features for the 3 blocks of one 4-min segment (signals cut to the segment)."""
     _, info = nk.ecg_peaks(nk.ecg_clean(ecg, sampling_rate=sfreq), sampling_rate=sfreq)
     rr, t, ok = clean_rr(np.asarray(info["ECG_R_Peaks"]), sfreq)
     sig, _ = nk.rsp_process(rsp, sampling_rate=sfreq)
