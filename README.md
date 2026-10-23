@@ -13,7 +13,7 @@ Docker, CI) not yet built. See [MODEL_CARD.md](MODEL_CARD.md) for intended use a
 | Do the paper's microstate results replicate with this pipeline? | Yes: 20 of 24 significance results match the paper's Table 1. |
 | Can flow be detected in a person the model has never seen? | No. All models stay at chance once time in session is controlled for. |
 | Can flow be told apart from frustration within one person, after calibration? | The flow and frustration segments are separated in 75% of paired comparisons (chance 50%). |
-| Which signals point to flow in most people? | Higher posterior theta power and steadier breathing; at group level also lower HF heart-rate variability. |
+| Which signals point to flow in most people? | The most informative signals differ between people. Only steadier breathing (and, more weakly, higher posterior theta) points toward flow in most people, not significant after correction. |
 
 The main limitation: each person has one continuous flow segment and one frustration segment, so
 part of the within-person separability may reflect differences between recording periods rather than
@@ -47,7 +47,8 @@ the states themselves (see [Limitations](#limitations)).
 - **Microstates** (`microstates.py`, `ml_features.py`): Cartool-matched procedure (spatial filter,
   GFP peaks, modified k-means, k = 6, polarity ignored; individual → per-condition group → combined
   maps). Maps are rebuilt in every cross-validation fold from training participants only.
-  24 parameters per window: GEV, mean duration, occurrence and coverage of maps A–F.
+  24 parameters per window: GEV, mean duration, occurrence and coverage of maps A–F. Maps are named
+  by matching them to the paper's published Cartool maps, so the letters mean the same as in the paper.
 - **Heart and breathing** (`physio.py`): R-peaks with neurokit2, implausible intervals rejected
   (outside 0.3–2.0 s or > 20% from the local median). Mean heart rate, RMSSD, SDNN, pNN50, ln LF,
   ln HF; breathing rate, amplitude and rate variability.
@@ -111,13 +112,28 @@ features: 0.74 with flow first, 0.76 with flow second).
 With all EEG features, including temporal sites, the combined score is 0.74, so the result does not
 depend on the temporal electrodes.
 
-SHAP analysis of the within-person models (`reports/within_person_shap_*_notemporal.png`):
-- The most important features (breathing amplitude, heart rate, frontal and parietal complexity,
-  occipital aperiodic exponent) push toward flow in some people and toward frustration in others:
-  the strongest cues are individual.
-- Two cues point the same way in most people: higher posterior theta power pushes toward flow
-  (central and occipital 29/40, parietal 28/40; sign test p = 0.006–0.017, uncorrected), and higher
-  breathing-rate variability pushes toward frustration (27/40, p = 0.04).
+**What drives the per-person models** (SHAP: `scripts/within_person_shap.py`; sign stability:
+`scripts/within_person_sign_stability.py`; figures `reports/within_person_shap*_notemporal.png`,
+`reports/within_person_sign_stability_notemporal.png`)
+
+Each per-person model is fitted on only 6 blocks with 35 features, so single weights are poorly
+determined. To see which directions are reliable, each model was refitted on the 9 cross-validation
+training sets; a feature's direction counted as stable in a person when all 9 refits agreed. Five
+random-noise features were added as a reference: they were stable in at most 16 of 40 people.
+
+- The most important features (breathing amplitude, heart rate, RMSSD, frontal Lempel-Ziv complexity,
+  occipital aperiodic exponent) have stable directions in 22–27 participants, more than the noise
+  features, but these directions split roughly evenly between flow and frustration (for example
+  breathing amplitude 16 vs 11 people, heart rate 14 vs 13). The strongest cues are person-specific,
+  and this is not explained by noise in the model weights.
+- Only breathing-rate variability points the same way in most participants with a stable sign: higher
+  variability pushes toward frustration in 18 of 22 (sign test p = 0.004, uncorrected). Posterior theta
+  power tends to push toward flow (parietal 14 of 17, p = 0.013; occipital 14 of 19, p = 0.06), but its
+  sign is stable in only 16–19 people, close to the noise level, and these features have low importance.
+- None of these direction results survives correction for 35 features (FDR).
+- Because each state is one continuous segment, the person-specific directions may reflect differences
+  between the two recording periods rather than individual expressions of flow (see
+  [Limitations](#limitations)).
 
 ### 4. Group-level physiology (each participant's flow vs frustration average)
 
@@ -144,7 +160,7 @@ reported in Khoshnoud et al. (2022).
   flow-specific marker needs repeated flow and frustration periods per participant, ideally across
   sessions.
 - **Sample size.** With 40 participants, effects around 60% accuracy cannot be confirmed; the direction
-  results for posterior theta do not survive a strict correction for 35 features.
+  results of the per-person models do not survive correction (FDR) for 35 features.
 - **Segment selection.** Segments were chosen as the clearest examples of each state; continuous
   real-world detection would be harder.
 - **Muscle activity.** Temporal electrodes are excluded from the main within-person analysis; frontal
@@ -177,17 +193,14 @@ Run in this order (each script's docstring lists its outputs):
 | Step | Script |
 |---|---|
 | Clean EEG | `python scripts/preprocess_all.py` |
+| Microstate maps (individual and reference) | `python scripts/microstate_maps.py` |
 | Paper replication | `python scripts/replicate_with_paper_maps.py`, `python scripts/crossfit_check.py` |
-| Microstate features | `python scripts/microstate_features.py python` |
+| Microstate features | `python scripts/microstate_features.py` |
 | Heart + breathing features | `python scripts/physio_features.py`, `python scripts/physio_features.py --window-s 120` |
 | EEG frequency + complexity | `python scripts/eeg_spectral_features.py` |
 | Flow vs frustration, new people | `python scripts/flow_vs_frustration.py`, `python scripts/flow_vs_frustration_120s.py` |
 | EEGNet, new people | `python scripts/flow_vs_frustration_eegnet.py`, `python scripts/plot_eegnet_history.py` |
-| Flow vs frustration, within people | `python scripts/within_person.py`, `python scripts/within_person_shap.py` |
-
-Known gap: `microstate_features.py` reads reference maps and individual maps from `data/processed/`
-(`templates_cartool.npz`, `indiv_cartool.pkl`) that were produced during the exploratory phase; a
-script that regenerates them is still to be added.
+| Flow vs frustration, within people | `python scripts/within_person.py`, `python scripts/within_person_shap.py`, `python scripts/within_person_sign_stability.py` |
 
 ## Reference
 

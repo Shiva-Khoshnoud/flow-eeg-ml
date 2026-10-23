@@ -46,9 +46,12 @@ condition order were controlled for (best order-balanced paired accuracy 0.67, p
 
 ## Explanations
 
-SHAP values of the per-person models show that the most important features differ in direction
-between people. Higher posterior theta power pushes toward flow in 28–29 of 40 participants and higher
-breathing-rate variability toward frustration in 27 of 40 (uncorrected sign tests).
+SHAP values of the per-person models, with a sign-stability check (each model refitted on the 9
+cross-validation training sets; random-noise features as reference). The most important features
+(breathing amplitude, heart rate, RMSSD) have stable but person-specific directions. Only higher
+breathing-rate variability points toward frustration in most participants with a stable sign (18 of
+22); posterior theta tends toward flow but is unstable in most people. No direction result survives
+correction for 35 features.
 
 ## Limitations and risks
 

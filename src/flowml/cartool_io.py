@@ -33,3 +33,18 @@ def load_paper_maps(folder):
     letter_to_row = {v: k - 1 for k, v in BD_ROW_TO_LETTER.items()}
     order = [letter_to_row[l] for l in LETTERS]
     return {c: m[order] for c, m in aligned.items()}
+
+
+def name_like_paper(maps, paper):
+    """Reorder maps (6 x channels) so row i matches the paper's map i (A-F), using the summed
+    absolute spatial correlation with the paper's three per-condition map sets (one-to-one
+    assignment); polarity is flipped to agree with the paper's boredom maps (polarity has no
+    effect on back-fitting). Returns (reordered maps, {condition: matched |r| per map})."""
+    corr = sum(spatial_corr(paper[c], maps) for c in paper)
+    rows, cols = linear_sum_assignment(-corr)
+    out = maps[cols[np.argsort(rows)]].copy()
+    ref = paper["boredom"]
+    for i in range(len(out)):
+        if np.dot(out[i] - out[i].mean(), ref[i] - ref[i].mean()) < 0:
+            out[i] = -out[i]
+    return out, {c: np.diag(spatial_corr(paper[c], out)) for c in paper}

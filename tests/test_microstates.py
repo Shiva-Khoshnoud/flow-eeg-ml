@@ -48,3 +48,16 @@ def test_parameters_from_known_sequence():
     assert p[1]["occurrence_per_s"] == pytest.approx(1 / 5)
     assert p[0]["occurrence_per_s"] == pytest.approx(1 / 5)   # first run touches the edge -> not counted
     assert sum(v["gev"] for v in p.values()) == pytest.approx(1, abs=0.01)
+
+
+def test_name_like_paper_recovers_letters_and_polarity():
+    from flowml.cartool_io import name_like_paper
+    rng = np.random.default_rng(1)
+    paper = {"boredom": rng.normal(size=(6, 32))}
+    paper["flow"] = paper["boredom"] + rng.normal(0, .2, (6, 32))
+    paper["frustration"] = paper["boredom"] + rng.normal(0, .2, (6, 32))
+    order = [3, 0, 5, 1, 4, 2]
+    shuffled = paper["boredom"][order] * np.array([1, -1, 1, -1, 1, 1])[:, None]
+    named, r = name_like_paper(shuffled, paper)
+    assert np.allclose(named, paper["boredom"])           # letters and polarity restored
+    assert np.allclose(r["boredom"], 1)

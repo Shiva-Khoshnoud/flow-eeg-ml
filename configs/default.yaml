@@ -41,7 +41,7 @@ features:
   microstate_band: [1.0, 40.0]  # Hz; 1-40 as in the paper (Cartool). A 2-20 Hz version gave the same conclusions
   n_init_individual: 20         # k-means restarts, individual segmentation (per subject and state)
   n_init_group: 100             # k-means restarts, group segmentation (per state) and combined maps
-  template_file: templates/microstate_templates_k6_cartool.npz   # 1-40 Hz + spatial filter; labels carried over from Shiva's labelling
+  template_file: templates/microstate_templates_k6_cartool.npz   # reference maps (all participants, 1-40 Hz + spatial filter), named A-F like the paper; written by scripts/microstate_maps.py
   chunk_s: 30                   # features computed on 30-s chunks (8 per 4-min segment)
   min_corr: 0.5                 # back-fitting: samples with |spatial r| < 0.5 to every map get no label (as in Cartool)
   reject_segments_up_to: 4      # Cartool fitting log: "Rejecting segment less or equal to: 4" (time frames)
