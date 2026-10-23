@@ -20,3 +20,5 @@ __pycache__/
 # secrets
 .env
 
+# personal step-by-step guide (not part of the repository)
+Flow_EEG_ML_Pipeline_Step-by-Step_Guide.docx
