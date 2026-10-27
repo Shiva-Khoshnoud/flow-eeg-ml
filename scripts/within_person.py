@@ -16,6 +16,10 @@ because they can contain muscle activity. Outputs then carry the suffix _notempo
     python scripts/within_person.py                              # main: without temporal features
     python scripts/within_person.py --reuse                      # same, reusing the saved block features
     python scripts/within_person.py --reuse --exclude-regions    # check: all features
+
+Each run is recorded with MLflow (experiment 'within-person'; see src/flowml/tracking.py):
+settings, paired accuracy per feature set, and the score and summary tables. --no-mlflow switches
+this off.
 """
 import argparse
 import warnings
@@ -28,6 +32,7 @@ from flowml.config import PROJECT_ROOT, load_config
 from flowml.physio import PHYSIO_FEATURES, load_physio_segments
 from flowml.segments import load_segments
 from flowml.spectral import feature_names, window_features
+from flowml.tracking import metric_key, track_run
 from flowml.within_person import BLOCKS, period_physio_blocks, within_person_scores
 
 warnings.filterwarnings("ignore")
@@ -63,6 +68,7 @@ def main():
     ap.add_argument("--reuse", action="store_true", help="use the saved within_person_blocks.parquet")
     ap.add_argument("--exclude-regions", nargs="*", default=["temporal"],
                     help="EEG regions to leave out (default: temporal; give the flag with no value to keep all)")
+    ap.add_argument("--no-mlflow", action="store_true", help="do not record this run with MLflow")
     args = ap.parse_args()
     cfg = load_config()
     out = PROJECT_ROOT / cfg["data"]["processed_dir"]
@@ -104,6 +110,20 @@ def main():
     summ.to_csv(out / f"within_person_summary{tag}.csv", index=False)
     pd.set_option("display.width", 220)
     print(summ.round(3).to_string(index=False))
+
+    params = {"blocks_s": "; ".join(f"{a}-{b}" for a, b in BLOCKS), "train_test": "2+2 / 1+1, 9 folds",
+              "model": "StandardScaler + LogisticRegression", "C": 0.1,
+              "exclude_regions": ", ".join(args.exclude_regions) or "none",
+              "n_participants": blocks["subject"].nunique(), "reused_blocks": args.reuse,
+              **{f"n_features_{metric_key(k)}": len(v) for k, v in sets.items()}}
+    with track_run("within-person", tag.strip("_") or "all_features", params, enabled=not args.no_mlflow) as run:
+        for _, r in summ.iterrows():
+            k = metric_key(r["features"])
+            run.log_metrics({f"{k}_paired_acc": r.paired_acc, f"{k}_p_vs_chance": r.p_vs_chance,
+                             f"{k}_n_above_chance": r.n_people_above_chance,
+                             f"{k}_paired_flow_first": r.paired_flow_first,
+                             f"{k}_paired_flow_second": r.paired_flow_second, f"{k}_block_acc": r.block_acc})
+        run.log_files([out / f"within_person_scores{tag}.csv", out / f"within_person_summary{tag}.csv"])
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ data/processed/*
 
 # experiment tracking output
 mlruns/
+mlflow.db
 mlartifacts/
 
 # Python

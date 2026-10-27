@@ -1,18 +1,23 @@
-"""How stable is the direction of each feature in the per-person flow vs frustration models? (2026-10-22)
+"""How stable is the direction of each feature in the per-person flow vs frustration models? (2026-10-22;
+10-s windows the default since 2026-10-27)
 
-Each participant has only 6 blocks (3 flow, 3 frustration) but 35 features, so single model weights are
-poorly determined. Here each person's model (StandardScaler + logistic regression, C = 0.1, as in
-scripts/within_person.py) is refitted on the 9 training sets of the within-person cross-validation
-(2 flow + 2 frustration blocks each). Per person and feature:
-  sign_agreement  share of the 9 refits whose weight has the same sign as the fit on all 6 blocks
+Main (default): the 10-s window models of scripts/within_person_10s.py (36 windows, 32 features per
+person). --blocks-60s: the earlier 60-s block models of scripts/within_person.py (6 blocks, 35 features).
+Each person's model (StandardScaler + logistic regression, C = 0.1) is refitted on the 9 training sets of
+the within-person cross-validation (all data except one flow block and one frustration block).
+Per person and feature:
+  sign_agreement  share of the 9 refits whose weight has the same sign as the fit on all data
   stable          all 9 refits agree with the full fit (sign_agreement = 1)
-Reference: 5 random-noise features (standard normal per block) are added to every model and
-treated like the real features, showing how stable a feature without information looks.
+Reference: 5 random-noise features (standard normal per block or window) are added to every model and
+treated like the real features, showing how stable a feature without information looks. With windows,
+the noise varies freely between neighbouring windows, while real features drift slowly within a
+segment; the reference is therefore a lower bound for an uninformative feature.
 Outputs: data/processed/within_person_sign_stability{tag}.csv (per feature),
 reports/within_person_sign_stability{tag}.png
 
-    python scripts/within_person_sign_stability.py                     # main: without temporal features
-    python scripts/within_person_sign_stability.py --exclude-regions   # check: all features
+    python scripts/within_person_sign_stability.py                                  # main: 10-s windows
+    python scripts/within_person_sign_stability.py --blocks-60s                     # 60-s blocks
+    python scripts/within_person_sign_stability.py --blocks-60s --exclude-regions   # 60-s, all features
 """
 import argparse
 import warnings
@@ -30,6 +35,7 @@ from sklearn.preprocessing import StandardScaler
 from flowml.config import PROJECT_ROOT, load_config
 from flowml.physio import PHYSIO_FEATURES
 from flowml.spectral import feature_names
+from flowml.within_person import BLOCKS, WIN_PHYSIO
 
 warnings.filterwarnings("ignore")
 N_NOISE = 5
@@ -41,30 +47,37 @@ def weights(X, y):
 
 
 def person_signs(d, cols, rng):
-    """Full-fit sign (+1 = toward flow) and agreement of the 9 refits, per feature (+ noise)."""
+    """Full-fit sign (+1 = toward flow) and agreement of the 9 refits, per feature (+ noise).
+    d: one participant's rows with columns period and block (one row per block, or six per block)."""
     d = d[d["period"].isin(["flow", "frustration"])].reset_index(drop=True)
     X = np.hstack([d[cols].to_numpy(float), rng.standard_normal((len(d), N_NOISE))])
     y = (d["period"] == "flow").to_numpy(int)
+    blk = d["block"].to_numpy()
     full = np.sign(weights(X, y))
-    fi, ri = np.where(y == 1)[0], np.where(y == 0)[0]
     agree = np.zeros(X.shape[1])
-    for i in fi:
-        for j in ri:
-            keep = np.setdiff1d(np.arange(len(y)), [i, j])
+    for i in range(len(BLOCKS)):
+        for j in range(len(BLOCKS)):
+            keep = ~(((y == 1) & (blk == i)) | ((y == 0) & (blk == j)))
             agree += np.sign(weights(X[keep], y[keep])) == full
-    return full, agree / (len(fi) * len(ri))
+    return full, agree / len(BLOCKS) ** 2
 
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--blocks-60s", action="store_true", help="use the 60-s block models instead")
     ap.add_argument("--exclude-regions", nargs="*", default=["temporal"],
-                    help="EEG regions to leave out (default: temporal; give the flag with no value to keep all)")
+                    help="with --blocks-60s: EEG regions to leave out (default: temporal; no value keeps all)")
     args = ap.parse_args()
-    cols = [c for c in PHYSIO_FEATURES + feature_names() if not any(c.endswith("_" + r) for r in args.exclude_regions)]
-    tag = "".join(f"_no{r}" for r in args.exclude_regions)
     cfg = load_config()
     out = PROJECT_ROOT / cfg["data"]["processed_dir"]
-    blocks = pd.read_parquet(out / "within_person_blocks.parquet")
+    if args.blocks_60s:
+        cols = [c for c in PHYSIO_FEATURES + feature_names() if not any(c.endswith("_" + r) for r in args.exclude_regions)]
+        tag = "".join(f"_no{r}" for r in args.exclude_regions)
+        blocks = pd.read_parquet(out / "within_person_blocks.parquet")
+    else:
+        cols = WIN_PHYSIO + [c for c in feature_names() if not c.endswith("_temporal")]
+        tag = "_10s"
+        blocks = pd.read_parquet(out / "within_person_windows.parquet")
     rng = np.random.default_rng(0)
     names = cols + [f"noise_{k + 1}" for k in range(N_NOISE)]
     S, A = [], []

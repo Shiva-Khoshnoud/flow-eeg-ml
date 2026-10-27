@@ -10,6 +10,10 @@ and flow-second groups, so a model that only tracks time scores 0.5).
 
     python scripts/flow_vs_frustration_eegnet.py --folds 0     # one fold, to check run time
     python scripts/flow_vs_frustration_eegnet.py               # all 5 folds
+
+Each run is recorded with MLflow (experiment 'eegnet-new-people'; see src/flowml/tracking.py):
+the dl settings, training and validation loss per epoch for every fold, best epoch per fold, the
+scores, the output tables and the trained networks. --no-mlflow switches this off.
 """
 import argparse
 import time
@@ -23,6 +27,7 @@ from flowml.config import PROJECT_ROOT, load_config
 from flowml.eegnet import EEGNet, load_subject_chunks, n_parameters, run_eegnet_cv
 from flowml.ml_features import add_flow_label
 from flowml.segments import load_segments
+from flowml.tracking import track_run
 
 warnings.filterwarnings("ignore")
 STATES = ["flow", "frustration"]
@@ -32,6 +37,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--folds", type=int, nargs="*", default=None, help="run only these folds")
     ap.add_argument("--threads", type=int, default=None, help="CPU threads for PyTorch")
+    ap.add_argument("--no-mlflow", action="store_true", help="do not record this run with MLflow")
     args = ap.parse_args()
     if args.threads:
         torch.set_num_threads(args.threads)
@@ -83,6 +89,23 @@ def main():
     pd.DataFrame([res]).to_csv(out / f"eegnet_fvf_results{tag}.csv", index=False)
     print(fold_tab.round(3).to_string(index=False))
     print(pd.DataFrame([res]).round(3).to_string(index=False))
+
+    params = {**{f"dl_{k}": v for k, v in cfg["dl"].items()}, "seed": seed,
+              "folds": "all" if args.folds is None else ", ".join(map(str, args.folds)),
+              "n_chunks": len(meta), "n_participants": meta["subject"].nunique(),
+              "trainable_weights": n_parameters(EEGNet(chunks.shape[1], 512))}
+    with track_run("eegnet-new-people", "all_folds" if args.folds is None else tag.strip("_"), params,
+                   enabled=not args.no_mlflow) as run:
+        for f, h in hist.groupby("fold"):                      # loss curves, one point per epoch
+            run.log_history(h, "epoch", ["train_loss", "val_loss"], prefix=f"fold{f}_")
+        for _, r in fold_tab.iterrows():
+            run.log_metrics({f"fold{int(r.fold)}_best_epoch": r.best_epoch,
+                             f"fold{int(r.fold)}_best_val_loss": r.best_val_loss,
+                             f"fold{int(r.fold)}_minutes": r.minutes})
+        run.log_metrics({k: v for k, v in res.items() if k not in ("n", "folds")})
+        run.log_files([out / f"eegnet_fvf_results{tag}.csv", out / f"eegnet_fvf_folds{tag}.csv",
+                       out / f"eegnet_history{tag}.csv", out / f"eegnet_fvf_predictions{tag}.csv"])
+        run.log_files([out / "eegnet" / f"eegnet_fvf_fold{f}.pt" for f in models], folder="models")
 
 
 if __name__ == "__main__":

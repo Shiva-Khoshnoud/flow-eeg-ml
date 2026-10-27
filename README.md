@@ -3,7 +3,7 @@
 Detecting the flow state from EEG, heart and breathing signals recorded during video-game play.
 Built on the data of Khoshnoud, Alvarez Igarzábal & Wittmann (2026), *Brain Topography* 39:93.
 
-**Status (19 Oct 2026):** analysis complete for 40 participants; production components (CLI, API,
+**Status (27 Oct 2026):** analysis complete for 40 participants; production components (CLI, API,
 Docker, CI) not yet built. See [MODEL_CARD.md](MODEL_CARD.md) for intended use and limitations.
 
 ## Summary
@@ -12,8 +12,8 @@ Docker, CI) not yet built. See [MODEL_CARD.md](MODEL_CARD.md) for intended use a
 |---|---|
 | Do the paper's microstate results replicate with this pipeline? | Yes: 20 of 24 significance results match the paper's Table 1. |
 | Can flow be detected in a person the model has never seen? | No. All models stay at chance once time in session is controlled for. |
-| Can flow be told apart from frustration within one person, after calibration? | The flow and frustration segments are separated in 75% of paired comparisons (chance 50%). |
-| Which signals point to flow in most people? | The most informative signals differ between people. Only steadier breathing (and, more weakly, higher posterior theta) points toward flow in most people, not significant after correction. |
+| Can flow be told apart from frustration within one person, after calibration? | Yes: with 10-s windows of EEG, heart and breathing features, the flow and frustration segments are separated in 83% of paired comparisons (chance 50%; 35 of 40 participants above chance). |
+| Which signals point to flow in most people? | None reliably: the most informative signals (heart rate, breathing, EEG complexity) differ in direction between people. Weak tendencies (higher posterior theta and steadier breathing in flow) do not survive correction. |
 
 The main limitation: each person has one continuous flow segment and one frustration segment, so
 part of the within-person separability may reflect differences between recording periods rather than
@@ -52,6 +52,8 @@ the states themselves (see [Limitations](#limitations)).
 - **Heart and breathing** (`physio.py`): R-peaks with neurokit2, implausible intervals rejected
   (outside 0.3–2.0 s or > 20% from the local median). Mean heart rate, RMSSD, SDNN, pNN50, ln LF,
   ln HF; breathing rate, amplitude and rate variability.
+  On 10-s windows (main within-person analysis): mean and SD of heart rate, RMSSD, breathing rate and
+  amplitude, and breathing-rate variability on the surrounding 30 s (LF/HF need longer windows).
 - **EEG frequency and complexity** (`spectral.py`): relative theta, alpha and beta power (up to 30 Hz)
   in 5 regions, frontal-midline theta, frontal alpha asymmetry, aperiodic exponent (fooof),
   permutation entropy and Lempel-Ziv complexity. 32 features; 26 without the temporal electrodes.
@@ -60,9 +62,10 @@ the states themselves (see [Limitations](#limitations)).
 **3. Evaluation**
 - **Across people:** 5-fold cross-validation grouped by participant, so a test participant is never
   seen in training. Balanced accuracy per participant, then averaged.
-- **Within people:** each 4-minute segment is split into three 60-s blocks with 30-s gaps. Models are
-  trained on 2 + 2 blocks and tested on the held-out 1 + 1 (all 9 combinations). The score is
-  paired accuracy: is the flow block ranked above the frustration block?
+- **Within people:** each 4-minute segment is split into three 60-s blocks with 30-s gaps, and each
+  block into six 10-s windows. Models are trained on the windows of 2 + 2 blocks and tested on the
+  held-out 1 + 1 blocks (all 9 combinations). The score is paired accuracy: is the flow block ranked
+  above the frustration block?
 - **Controls for time in session:** a time-only model, results split by condition order, and an
   order-balanced score on which a model that only tracks time scores exactly 0.5.
 - **Significance:** permutation tests (labels shuffled within participant), sign tests across
@@ -98,39 +101,57 @@ theta power falls over the session, and participants with flow second are at cha
 
 ### 3. Flow vs frustration within people
 
-Paired accuracy over 40 participants, temporal EEG features excluded (possible muscle activity):
+**Main analysis: 10-s windows** (`scripts/within_person_10s.py`). Each 4-minute segment is split into
+three 60-s blocks with 30-s gaps, and each block into six 10-s windows. Per participant, models are
+trained on the 24 windows of 2 + 2 blocks and tested on the 12 windows of the held-out 1 + 1 blocks
+(all 9 combinations); the 30-s gaps keep test windows away from training windows. Window scores are
+averaged per block for the paired accuracy (is the flow block ranked above the frustration block?).
 
-| Features | Paired accuracy | Participants above chance | p (vs 0.5) |
-|---|---|---|---|
-| Heart + breathing (9) | 0.71 | 31 / 40 | < 0.001 |
-| EEG frequency + complexity (26) | 0.71 | 30 / 40 | < 0.001 |
-| Both (35) | 0.75 | 34 / 40 | < 0.001 |
+Features per window (32): mean heart rate, SD of heart rate, RMSSD, breathing rate and amplitude (on
+the 10-s window), breathing-rate variability (on the surrounding 30 s, inside the block), and 26 EEG
+frequency and complexity features (temporal electrodes excluded: possible muscle activity).
+Model: standardisation + logistic regression (C = 0.1), fitted on each person's training windows only.
 
-Wilcoxon signed-rank test over participants. The result holds in both order groups (combined
-features: 0.74 with flow first, 0.76 with flow second).
+| Features | Paired accuracy | Participants above chance | p (vs 0.5) | Single-window AUC |
+|---|---|---|---|---|
+| Heart + breathing (6) | 0.73 | 30 / 40 | < 0.001 | 0.69 |
+| EEG frequency + complexity (26) | 0.77 | 32 / 40 | < 0.001 | 0.69 |
+| Both (32) | **0.83** | 35 / 40 | < 0.001 | 0.75 |
 
-With all EEG features, including temporal sites, the combined score is 0.74, so the result does not
-depend on the temporal electrodes.
+Wilcoxon signed-rank test over participants. Combined features: 0.84 with flow first, 0.80 with flow
+second. Single-window AUC: how well the 12 single test windows are ranked, without averaging.
+
+- **Compared with 60-s blocks** (`scripts/within_person.py`, the earlier analysis: one feature row per
+  block, 35 features including LF/HF and pNN50): 0.71 / 0.71 / 0.75. The combined 10-s model is better
+  in 17 participants, worse in 5 and equal in 18 (p = 0.011).
+- **Other classifiers** (same windows, folds and features, fixed settings): an RBF-kernel SVM (0.81)
+  and a random forest with 300 trees (0.83) were not better than logistic regression (p ≥ 0.30 for
+  every feature set), so the simpler, interpretable model is kept.
 
 **What drives the per-person models** (SHAP: `scripts/within_person_shap.py`; sign stability:
-`scripts/within_person_sign_stability.py`; figures `reports/within_person_shap*_notemporal.png`,
-`reports/within_person_sign_stability_notemporal.png`)
+`scripts/within_person_sign_stability.py`; figures `reports/within_person_shap*_10s.png`,
+`reports/within_person_sign_stability_10s.png`)
 
-Each per-person model is fitted on only 6 blocks with 35 features, so single weights are poorly
-determined. To see which directions are reliable, each model was refitted on the 9 cross-validation
+Per participant, the logistic regression is fitted on all 36 windows and explained with
+`shap.LinearExplainer`. To see which directions are reliable, each model was also refitted on its 9
 training sets; a feature's direction counted as stable in a person when all 9 refits agreed. Five
-random-noise features were added as a reference: they were stable in at most 16 of 40 people.
+random-noise features were added as a reference: they were stable in at most 17 of 40 people.
 
-- The most important features (breathing amplitude, heart rate, RMSSD, frontal Lempel-Ziv complexity,
-  occipital aperiodic exponent) have stable directions in 22–27 participants, more than the noise
-  features, but these directions split roughly evenly between flow and frustration (for example
-  breathing amplitude 16 vs 11 people, heart rate 14 vs 13). The strongest cues are person-specific,
-  and this is not explained by noise in the model weights.
-- Only breathing-rate variability points the same way in most participants with a stable sign: higher
-  variability pushes toward frustration in 18 of 22 (sign test p = 0.004, uncorrected). Posterior theta
-  power tends to push toward flow (parietal 14 of 17, p = 0.013; occipital 14 of 19, p = 0.06), but its
-  sign is stable in only 16–19 people, close to the noise level, and these features have low importance.
-- None of these direction results survives correction for 35 features (FDR).
+- The most important features are mean heart rate, breathing-rate variability, breathing amplitude,
+  and occipital Lempel-Ziv complexity and permutation entropy. Their direction differs between people:
+  for example, higher heart rate pushes toward flow in 24 of 40 participants and toward frustration in
+  the other 16. Heart rate and breathing amplitude have stable directions in 26 and 24 people, more than
+  the noise features, and these stable directions still split between flow and frustration (15 vs 11
+  and 15 vs 9). The strongest cues are person-specific.
+- No feature points the same way in clearly more participants than expected by chance after
+  correction for 32 features (FDR). Uncorrected, central theta pushes toward flow in 27 of 40
+  (p = 0.04) and occipital theta in 25 of 40 (p = 0.15); higher breathing-rate variability pushes
+  toward frustration in 25 of 40 (p = 0.15). These features have low to medium importance.
+- Among people with a stable sign, higher breathing-rate variability pushes toward frustration in 14 of
+  18 (p = 0.03, uncorrected) and central theta toward flow in 14 of 19 (p = 0.06). The same two cues
+  stood out in the earlier 60-s models (breathing-rate variability: 18 of 22). Most features are stable
+  in only slightly more people than the noise features (on average 18 vs 14 of 40), so single
+  weights of the per-person models remain only partly reliable.
 - Because each state is one continuous segment, the person-specific directions may reflect differences
   between the two recording periods rather than individual expressions of flow (see
   [Limitations](#limitations)).
@@ -160,7 +181,7 @@ reported in Khoshnoud et al. (2022).
   flow-specific marker needs repeated flow and frustration periods per participant, ideally across
   sessions.
 - **Sample size.** With 40 participants, effects around 60% accuracy cannot be confirmed; the direction
-  results of the per-person models do not survive correction (FDR) for 35 features.
+  results of the per-person models do not survive correction (FDR) for multiple features.
 - **Segment selection.** Segments were chosen as the clearest examples of each state; continuous
   real-world detection would be harder.
 - **Muscle activity.** Temporal electrodes are excluded from the main within-person analysis; frontal
@@ -200,7 +221,24 @@ Run in this order (each script's docstring lists its outputs):
 | EEG frequency + complexity | `python scripts/eeg_spectral_features.py` |
 | Flow vs frustration, new people | `python scripts/flow_vs_frustration.py`, `python scripts/flow_vs_frustration_120s.py` |
 | EEGNet, new people | `python scripts/flow_vs_frustration_eegnet.py`, `python scripts/plot_eegnet_history.py` |
-| Flow vs frustration, within people | `python scripts/within_person.py`, `python scripts/within_person_shap.py`, `python scripts/within_person_sign_stability.py` |
+| Flow vs frustration, within people (main: 10-s windows) | `python scripts/within_person_10s.py`, `python scripts/within_person_shap.py`, `python scripts/within_person_sign_stability.py` |
+| Within people, earlier 60-s analysis | `python scripts/within_person.py`, `python scripts/within_person_shap.py --blocks-60s`, `python scripts/within_person_sign_stability.py --blocks-60s` |
+
+### Experiment tracking (MLflow)
+
+`within_person_10s.py`, `within_person.py` and `flow_vs_frustration_eegnet.py` record every run with MLflow
+(`src/flowml/tracking.py`): settings, the full config file, script name and git commit (with a flag
+for uncommitted changes), results, output tables, and for EEGNet the training and validation loss per
+epoch of every fold plus the trained networks. Runs are stored locally in `mlflow.db` and `mlruns/`
+(both git-ignored); add `--no-mlflow` to run a script without recording. To browse the runs, in the
+project folder:
+
+```
+mlflow ui --backend-store-uri sqlite:///mlflow.db
+```
+
+then open http://127.0.0.1:5000 (experiments `within-person-10s`, `within-person` and
+`eegnet-new-people`).
 
 ## Reference
 
