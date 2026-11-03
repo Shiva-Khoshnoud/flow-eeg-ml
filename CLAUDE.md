@@ -1,0 +1,81 @@
+# flow-eeg-ml: notes for Claude Code
+
+Detecting flow vs frustration from EEG, heart (ECG) and breathing (RP) signals recorded while
+40 people played *Thumper* (Khoshnoud, Alvarez Igarzábal & Wittmann, 2026, *Brain Topography* 39:93).
+A portfolio project: a confound-aware analysis plus a production-style, per-person flow detector.
+README.md has the full methods and results; MODEL_CARD.md the intended use and limitations.
+
+## Setup
+- Windows, VS Code, Python 3.11 virtual environment `.venv` (CPU only; the GPU is too old for PyTorch).
+- `pip install -r requirements.txt`, `pip install -e .`, then `pytest` (49 tests should pass).
+- All settings: `configs/default.yaml`. Library code: `src/flowml/`. One script per step: `scripts/`.
+- Data live in `data/raw/` and `data/processed/` and are never committed (git-ignored).
+
+## Data
+- Three 4-min segments per person (boredom, flow, frustration) from `data/raw/IntervalOnsets.xlsx`.
+- 40 participants analysed; 8 and 24 excluded as in the paper; 36, 43, 44 exist only as EEGLAB files
+  and are not yet included.
+- Boredom is always the first segment, so it is excluded: every classification is flow vs frustration.
+  Flow came before frustration in 25 of 40 people, so results are always reported by condition order.
+
+## Run order
+| Step | Script |
+|---|---|
+| Clean EEG | `scripts/preprocess_all.py` |
+| Microstate maps | `scripts/microstate_maps.py` |
+| Paper replication | `scripts/replicate_with_paper_maps.py`, `scripts/crossfit_check.py` |
+| Microstate features | `scripts/microstate_features.py` |
+| Heart + breathing features | `scripts/physio_features.py` (and `--window-s 120`) |
+| EEG frequency + complexity | `scripts/eeg_spectral_features.py` |
+| New people (across participants) | `scripts/flow_vs_frustration.py`, `scripts/flow_vs_frustration_120s.py` |
+| EEGNet (about 80 min) | `scripts/flow_vs_frustration_eegnet.py`, `scripts/plot_eegnet_history.py` |
+| Within people, main (10-s windows) | `scripts/within_person_10s.py`, `scripts/within_person_shap.py`, `scripts/within_person_sign_stability.py` |
+| Within people, earlier 60-s analysis | `scripts/within_person.py` and the two scripts above with `--blocks-60s` |
+| Calibrate-then-detect demo | `scripts/calibrate_detect_demo.py` (registers 10 detectors in MLflow) |
+
+`--reuse` reuses saved features (fast); without it, features are rebuilt from the recordings.
+
+## Main results (the README is the reference)
+- Replication: 20 of 24 significance results of the paper's Table 1 reproduced.
+- New people: no model beats chance once time in session and order are controlled for
+  (best order-balanced paired accuracy 0.67, p = 0.065; EEGNet 0.63, sign test p = 0.15).
+- Within people (main): 10-s windows, logistic regression (C = 0.1), 32 features
+  (6 heart + breathing, 26 EEG without temporal sites): paired accuracy 0.73 / 0.77 / 0.83 for
+  heart + breathing / EEG / both (35 of 40 above chance). 60-s blocks gave 0.75 (10-s better, p = 0.011).
+  SVM and random forest were not better than logistic regression.
+- Explanations: the strongest cues (heart rate, breathing, EEG complexity) differ in direction between
+  people; weak shared tendencies (steadier breathing, higher central theta in flow) do not survive FDR.
+- Detector demo (calibrate on 2 min per state, detect on the unseen third minute): 29 of 40 correct,
+  window AUC 0.69, correct labels 64%. The stored calibration-quality score did not predict held-out
+  performance (rho = 0.19, p = 0.25).
+
+## Design rules (keep these)
+- No leakage: nothing from a test participant or test block is used to fit anything (maps, scalers, models).
+- Paired accuracy is the main within-person metric; thresholded block accuracy is biased with few blocks.
+- Within-person design: three 60-s blocks per segment with 30-s gaps; train on 2 + 2 blocks, test on
+  1 + 1 (9 folds); 10-s windows inside the blocks.
+- Temporal EEG electrodes are excluded from the main analyses (muscle activity).
+- The control-period (unlabelled gameplay) analysis was removed; it is mentioned only as a limitation.
+- Microstate maps are named A–F by matching them to the paper's Cartool maps (`templates/cartool_ep`).
+- The group-level physiology numbers in the README have no script (deliberate decision).
+- Main limitation: one continuous segment per state, so within-person separation may partly reflect
+  recording periods rather than the states.
+
+## MLflow
+- `src/flowml/tracking.py` (`track_run`); runs stored in `mlflow.db` and `mlruns/` (git-ignored).
+- Tracked: `within_person_10s.py`, `within_person.py`, `flow_vs_frustration_eegnet.py`,
+  `calibrate_detect_demo.py`; `--no-mlflow` switches recording off.
+- Viewer: `mlflow ui --backend-store-uri sqlite:///mlflow.db --workers 1` in the project folder, then
+  http://127.0.0.1:5000 and select **Model training** (top left); detectors are under **Models**.
+
+## Detector (`src/flowml/detector.py`)
+- `extract_features` (signals -> 32 features per 10-s window), `calibrate` (at least 12 windows = 2 min per
+  state), `detect` (p_flow, 60-s smoothed p_flow, label at 0.5), `save_detector` / `load_detector`
+  (MLflow model registry, `flow-detector-<person>`; skops format with trusted type `numpy.dtype`).
+
+## Next steps
+1. Open decision: build the command-line tool next, or first improve the label (per-person threshold
+   from the calibration data instead of a fixed 0.5).
+2. Then: CLI (`flowml calibrate` / `flowml detect`), FastAPI service, Docker image, GitHub Actions CI
+   running pytest, input monitoring (signal quality, feature ranges).
+3. Later: add participants 36, 43 and 44 from their EEGLAB files.

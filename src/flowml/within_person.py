@@ -65,29 +65,38 @@ CONTEXT_S = 30
 WIN_PHYSIO = ["hr_mean", "hr_sd", "rmssd", "rsp_rate", "rsp_amp", "rsp_rate_sd_30s"]
 
 
-def window_physio(ecg, rsp, sfreq, win_s=WIN_S, context_s=CONTEXT_S):
-    """Heart and breathing features for every 10-s window of the 3 blocks of one 4-min segment.
-    hr_mean, hr_sd (SD of beat-to-beat heart rate), rmssd, rsp_rate and rsp_amp on the window itself;
-    rsp_rate_sd_30s on the 30 s centred on the window, shifted to stay inside its 60-s block."""
+def physio_window_rows(ecg, rsp, sfreq, spans, win_s=WIN_S, context_s=CONTEXT_S):
+    """Heart and breathing features for 10-s windows of one continuous recording.
+    spans: list of (window start, lo, hi) in seconds; the 30-s context for breathing-rate variability
+    is centred on the window and shifted to stay inside [lo, hi].
+    hr_mean, hr_sd (SD of beat-to-beat heart rate), rmssd, rsp_rate and rsp_amp on the window itself."""
     _, info = nk.ecg_peaks(nk.ecg_clean(ecg, sampling_rate=sfreq), sampling_rate=sfreq)
     rr, t, ok = clean_rr(np.asarray(info["ECG_R_Peaks"]), sfreq)
     sig, _ = nk.rsp_process(rsp, sampling_rate=sfreq)
     rate, amp = sig["RSP_Rate"].to_numpy(), sig["RSP_Amplitude"].to_numpy()
     rows = []
+    for w0, lo, hi in spans:
+        m = (t >= w0) & (t < w0 + win_s)
+        td = time_domain(rr[m], ok[m])
+        hr = 60 / rr[m][ok[m]]
+        c0 = min(max(lo, w0 + win_s / 2 - context_s / 2), hi - context_s)
+        rows.append({"hr_mean": td["hr_mean"],
+                     "hr_sd": float(np.std(hr, ddof=1)) if len(hr) >= 5 else np.nan,
+                     "rmssd": td["rmssd"],
+                     "rsp_rate": float(np.nanmean(rate[int(w0 * sfreq):int((w0 + win_s) * sfreq)])),
+                     "rsp_amp": float(np.nanmean(amp[int(w0 * sfreq):int((w0 + win_s) * sfreq)])),
+                     "rsp_rate_sd_30s": float(np.nanstd(rate[int(c0 * sfreq):int((c0 + context_s) * sfreq)]))})
+    return rows
+
+
+def window_physio(ecg, rsp, sfreq, win_s=WIN_S, context_s=CONTEXT_S):
+    """Heart and breathing features for every 10-s window of the 3 blocks of one 4-min segment;
+    the 30-s context stays inside the window's 60-s block (see physio_window_rows)."""
+    spans, ids = [], []
     for k, (a, b) in enumerate(BLOCKS):
         for w in range(int((b - a) // win_s)):
-            w0 = a + w * win_s
-            m = (t >= w0) & (t < w0 + win_s)
-            td = time_domain(rr[m], ok[m])
-            hr = 60 / rr[m][ok[m]]
-            c0 = min(max(a, w0 + win_s / 2 - context_s / 2), b - context_s)
-            rows.append({"block": k, "window": w, "hr_mean": td["hr_mean"],
-                         "hr_sd": float(np.std(hr, ddof=1)) if len(hr) >= 5 else np.nan,
-                         "rmssd": td["rmssd"],
-                         "rsp_rate": float(np.nanmean(rate[int(w0 * sfreq):int((w0 + win_s) * sfreq)])),
-                         "rsp_amp": float(np.nanmean(amp[int(w0 * sfreq):int((w0 + win_s) * sfreq)])),
-                         "rsp_rate_sd_30s": float(np.nanstd(rate[int(c0 * sfreq):int((c0 + context_s) * sfreq)]))})
-    return rows
+            spans.append((a + w * win_s, a, b)); ids.append({"block": k, "window": w})
+    return [{**i, **r} for i, r in zip(ids, physio_window_rows(ecg, rsp, sfreq, spans, win_s, context_s))]
 
 
 def make_classifier(name, seed=42):

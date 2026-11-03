@@ -156,6 +156,31 @@ random-noise features were added as a reference: they were stable in at most 17 
   between the two recording periods rather than individual expressions of flow (see
   [Limitations](#limitations)).
 
+### Calibrate-then-detect (production core)
+
+`src/flowml/detector.py` turns the main within-person model into a per-person detector:
+`calibrate()` fits it on a person's labelled 10-s windows (at least 2 minutes per state; missing
+values are filled with calibration means), and `detect()` gives, for each new 10-s window, the flow
+probability, a smoothed probability (mean of the last six windows, 60 s) and a label (flow if the
+smoothed probability is above 0.5). `extract_features()` computes the 32 window features from a
+person's cleaned EEG, ECG and breathing signals. Detectors are saved and versioned in the MLflow model
+registry as `flow-detector-<person>`.
+
+Demo (`scripts/calibrate_detect_demo.py`): each participant's detector is calibrated on the first two
+minutes of flow and of frustration and applied to the unseen third minute of each.
+
+| Held-out third minute (40 participants) | Result |
+|---|---|
+| Flow minute scored above frustration minute | 29 / 40 (0.73; p = 0.002) |
+| Single-window AUC | 0.69 |
+| Correct labels (60-s smoothed, threshold 0.5) | 64% (flow 67%, frustration 62%; p = 0.008) |
+
+These scores are lower than in the main analysis (0.83), which tests every block of a segment; here
+the detector only sees the first two minutes and must generalise forward in time to the last minute.
+The calibration-quality check stored with each detector (mean 0.81) did not predict how well a
+person's detector did on the held-out minute (Spearman rho = 0.19, p = 0.25), so it should not be read
+as a per-person guarantee.
+
 ### 4. Group-level physiology (each participant's flow vs frustration average)
 
 | Measure | Participants | Sign test |
@@ -223,6 +248,7 @@ Run in this order (each script's docstring lists its outputs):
 | EEGNet, new people | `python scripts/flow_vs_frustration_eegnet.py`, `python scripts/plot_eegnet_history.py` |
 | Flow vs frustration, within people (main: 10-s windows) | `python scripts/within_person_10s.py`, `python scripts/within_person_shap.py`, `python scripts/within_person_sign_stability.py` |
 | Within people, earlier 60-s analysis | `python scripts/within_person.py`, `python scripts/within_person_shap.py --blocks-60s`, `python scripts/within_person_sign_stability.py --blocks-60s` |
+| Calibrate-then-detect demo (registers 10 detectors in MLflow) | `python scripts/calibrate_detect_demo.py` |
 
 ### Experiment tracking (MLflow)
 
@@ -237,8 +263,9 @@ project folder:
 mlflow ui --backend-store-uri sqlite:///mlflow.db
 ```
 
-then open http://127.0.0.1:5000 (experiments `within-person-10s`, `within-person` and
-`eegnet-new-people`).
+then open http://127.0.0.1:5000, switch to **Model training** (top left), and choose an experiment
+(`within-person-10s`, `within-person`, `eegnet-new-people`, `flow-detector`, `flow-detector-demo`);
+registered detectors are under **Models**.
 
 ## Reference
 
