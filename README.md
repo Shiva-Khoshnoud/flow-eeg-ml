@@ -222,6 +222,12 @@ Only the two labelled periods are used. On participant 1 (about 1 min 45 s), the
 study's window table (largest difference 8e-5, one EEG feature) and the held-out probabilities equal
 the demo's (difference below 1e-5, same labels).
 
+To try the tool without real data, `scripts/make_synthetic_recording.py` writes a synthetic recording in
+the study's layout (`src/flowml/synthetic.py`; 31 EEG channels, ECG, RP, 25 min) with a known
+difference in the flow period (default: heart rate +10 bpm, central 6-Hz theta +4 µV; `--hr-diff 0
+--theta-uv 0` for none) and prints the matching `flowml run` command. This checks the software, not
+whether flow can be detected; cleaning synthetic data took about 6 minutes.
+
 The single steps can also be run separately, e.g. with other periods or other recordings:
 
 ```
