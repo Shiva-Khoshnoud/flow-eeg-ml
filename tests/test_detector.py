@@ -65,7 +65,7 @@ def test_save_and_load_through_mlflow_registry(tmp_path):
     det = calibrate(fake_windows(), "sub-99")
     for _ in range(2):                                                      # two versions
         with track_run("flow-detector", "sub-99", root=tmp_path) as run:
-            save_detector(det, run, {"heldout_paired_acc": 1.0})
+            save_detector(det, run, {"heldout_paired_acc": 1.0}, tags={"purpose": "test"})
     new = fake_windows(seed=4)
     loaded = load_detector("sub-99", root=tmp_path)
     assert np.allclose(detect(loaded, new)["p_flow"], detect(det, new)["p_flow"])
@@ -74,7 +74,10 @@ def test_save_and_load_through_mlflow_registry(tmp_path):
     from mlflow import MlflowClient
     from flowml.tracking import tracking_uri
     versions = MlflowClient(tracking_uri(tmp_path)).search_model_versions("name='flow-detector-sub-99'")
-    assert len(versions) == 2
+    assert len(versions) == 2 and all(v.tags.get("purpose") == "test" for v in versions)
+    import mlflow
+    pyfunc = mlflow.pyfunc.load_model("models:/flow-detector-sub-99/latest")  # generic interface: probabilities
+    assert np.allclose(np.asarray(pyfunc.predict(new[FEATURES]))[:, 1], detect(det, new)["p_flow"])
 
 
 def test_extract_features_from_signals():

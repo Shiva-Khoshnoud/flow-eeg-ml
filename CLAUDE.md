@@ -73,6 +73,8 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
   state), `detect` (p_flow, 60-s smoothed p_flow, label at 0.5), `save_detector` / `load_detector`
   (MLflow model registry, `flow-detector-<person>`; skops format with trusted type `numpy.dtype`).
   `load_detector` also restores window counts, quality check and warnings from the registering run.
+  Through `mlflow.pyfunc` a detector returns predict_proba (p frustration, p flow). `save_detector(tags=)`
+  tags run and model version; the demo registers after scoring everyone, tagged `purpose=demo` + `demo_id`.
 - Decided (2026-11-03): the label stays at a fixed 0.5. A per-person threshold (midpoint of out-of-fold
   smoothed medians on the calibration data) was tested and removed: 64.2% vs 64.4% correct labels,
   p = 0.81 (README, detector section).

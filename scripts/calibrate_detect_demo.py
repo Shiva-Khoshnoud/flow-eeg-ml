@@ -19,7 +19,9 @@ window AUC, and calibration paired accuracy vs held-out paired accuracy.
 Participants whose data cannot give a detector (too few calibration windows, no test minute) are
 skipped with a printed reason.
 The first --register participants' detectors are saved in the MLflow model registry
-(flow-detector-sub-XX, experiment 'flow-detector'), with their held-out scores.
+(flow-detector-sub-XX, experiment 'flow-detector'), with their held-out scores, after all participants
+have been scored. They are tagged purpose = demo (they are calibrated on 2 minutes only) and with a
+demo_id that is also logged in the summary run, which links the registered versions to their run.
 Outputs: data/processed/detector_demo_windows.csv (every test window), detector_demo_scores.csv,
 detector_demo_summary.csv; MLflow experiment 'flow-detector-demo' (--no-mlflow switches it off).
 
@@ -27,7 +29,7 @@ detector_demo_summary.csv; MLflow experiment 'flow-detector-demo' (--no-mlflow s
     python scripts/calibrate_detect_demo.py --register 0  # register none
 """
 import argparse
-import warnings
+from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -35,12 +37,12 @@ from scipy.stats import binomtest, spearmanr, wilcoxon
 from sklearn.metrics import roc_auc_score
 
 from flowml.config import PROJECT_ROOT, load_config
-from flowml.detector import (MIN_WINDOWS_PER_STATE, SMOOTH_WINDOWS, CalibrationError, calibrate, detect, model_name,
-                             save_detector)
+from flowml.detector import (MIN_WINDOWS_PER_STATE, MODEL_DESCRIPTION, SMOOTH_WINDOWS, CalibrationError, calibrate,
+                             detect, model_name, save_detector)
 from flowml.tracking import track_run
 
-warnings.filterwarnings("ignore")
 CAL_BLOCKS, TEST_BLOCK = (0, 1), 2
+HELDOUT_LOGGED = ("paired_acc", "window_auc", "label_acc_window", "label_acc_smooth")
 
 
 def p_above(x):
@@ -68,13 +70,15 @@ def main():
     ap.add_argument("--register", type=int, default=10, help="register the detectors of the first N participants")
     ap.add_argument("--no-mlflow", action="store_true", help="no MLflow recording or registration")
     args = ap.parse_args()
+    if args.register < 0:
+        ap.error("--register must be 0 or more")
     cfg = load_config()
     out = PROJECT_ROOT / cfg["data"]["processed_dir"]
     win = pd.read_parquet(out / "within_person_windows.parquet").rename(columns={"period": "state"})
     subjects = sorted(win.subject.unique())
     to_register = set(subjects[:args.register]) if not args.no_mlflow else set()
 
-    rows, wins, skipped = [], [], []
+    rows, wins, skipped, to_save = [], [], [], []
     for s in subjects:
         d = win[win.subject == s].sort_values(["state", "block", "window"])   # detect() needs time order
         person = f"sub-{s:02d}"
@@ -107,10 +111,7 @@ def main():
             wins.append(r.assign(subject=s, true_state=st)[["subject", "true_state", "block", "window",
                                                             "p_flow", "p_flow_smooth", "label"]])
         if s in to_register:
-            with track_run("flow-detector", person, {"calibration_blocks": "0, 1", "test_block": TEST_BLOCK}) as run:
-                save_detector(det, run, {f"heldout_{k}": row[k] for k in
-                                         ("paired_acc", "window_auc", "label_acc_window", "label_acc_smooth")})
-            print(f"{person}: registered as {model_name(person)}", flush=True)
+            to_save.append((det, row))
 
     sc = pd.DataFrame(rows)
     wn = pd.concat(wins, ignore_index=True)
@@ -139,10 +140,19 @@ def main():
     for k, v in summ.items():
         print(f"  {k:40s} {v:.3f}" if isinstance(v, float) else f"  {k:40s} {v}")
 
-    params = {"calibration_blocks": "0, 1 (2 min per state)", "test_block": TEST_BLOCK,
+    # register only after every participant has been scored, so a crash leaves no partial set
+    demo_id = datetime.now().strftime("%Y%m%d-%H%M%S")
+    cal_blocks = ", ".join(map(str, CAL_BLOCKS))
+    for det, row in to_save:
+        with track_run("flow-detector", det.person, {"calibration_blocks": cal_blocks, "test_block": TEST_BLOCK}) as run:
+            save_detector(det, run, {f"heldout_{k}": row[k] for k in HELDOUT_LOGGED},
+                          tags={"purpose": "demo", "demo_id": demo_id})
+        print(f"{det.person}: registered as {model_name(det.person)} (purpose = demo)", flush=True)
+
+    params = {"calibration_blocks": f"{cal_blocks} ({len(CAL_BLOCKS)} min per state)", "test_block": TEST_BLOCK,
               "min_windows_per_state": MIN_WINDOWS_PER_STATE, "smooth_windows": SMOOTH_WINDOWS,
-              "model": "SimpleImputer(mean) + StandardScaler + LogisticRegression(C=0.1)",
-              "registered": ", ".join(model_name(f"sub-{s:02d}") for s in sorted(to_register)) or "none"}
+              "model": MODEL_DESCRIPTION, "demo_id": demo_id,
+              "registered": ", ".join(model_name(det.person) for det, _ in to_save) or "none"}
     with track_run("flow-detector-demo", "calibrate_2min_detect_1min", params, enabled=not args.no_mlflow) as run:
         run.log_metrics({k: v for k, v in summ.items()})
         run.log_files([out / "detector_demo_scores.csv", out / "detector_demo_windows.csv",

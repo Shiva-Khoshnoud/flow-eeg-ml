@@ -17,8 +17,9 @@ import warnings
 
 import antropy as ant
 import numpy as np
-with warnings.catch_warnings():
-    warnings.simplefilter("ignore", DeprecationWarning)
+# fooof 1.1 sets simplefilter('always') and warns about its deprecation on import, which overrides an
+# 'ignore' filter; recording the warnings keeps them off the screen (filters are restored afterwards)
+with warnings.catch_warnings(record=True):
     from fooof import FOOOF
 from scipy.signal import welch
 

@@ -75,6 +75,9 @@ def _check(windows):
     return {st: int(counts[st]) for st in STATES}, warnings
 
 
+MODEL_DESCRIPTION = "SimpleImputer(mean) + StandardScaler + LogisticRegression(C=0.1)"
+
+
 def _new_model():
     return make_pipeline(SimpleImputer(strategy="mean"), StandardScaler(),
                          LogisticRegression(C=0.1, max_iter=1000))
@@ -150,20 +153,30 @@ def model_name(person):
     return f"flow-detector-{person}"
 
 
-def save_detector(detector, run, extra_metrics=None):
+def save_detector(detector, run, extra_metrics=None, tags=None):
     """Register the detector in the MLflow model registry (new version under flow-detector-<person>)
-    inside an active tracking run (flowml.tracking.track_run); logs calibration info with it."""
+    inside an active tracking run (flowml.tracking.track_run); logs calibration info with it.
+    `tags` (e.g. {"purpose": "demo"}) are set on the run and on the new model version.
+    Loaded with mlflow.pyfunc, the model returns predict_proba: columns p(frustration), p(flow)."""
     import mlflow
+    from mlflow import MlflowClient
     from mlflow.models import infer_signature
     run.log_params({"person": detector.person, "features": len(FEATURES), "min_windows_per_state": MIN_WINDOWS_PER_STATE,
-                    **{f"n_windows_{k}": v for k, v in detector.n_windows.items()}})
+                    "model": MODEL_DESCRIPTION, **{f"n_windows_{k}": v for k, v in detector.n_windows.items()}})
     run.log_metrics({**(detector.quality or {}), **(extra_metrics or {})})
     if detector.warnings:
         mlflow.set_tag("calibration_warnings", "; ".join(detector.warnings))
+    if tags:
+        mlflow.set_tags(tags)
     example = pd.DataFrame([dict.fromkeys(FEATURES, 0.0)])
     info = mlflow.sklearn.log_model(detector.model, name="detector", registered_model_name=model_name(detector.person),
-                                    signature=infer_signature(example, np.array([0.5])), input_example=example,
+                                    signature=infer_signature(example, detector.model.predict_proba(example)),
+                                    input_example=example, pyfunc_predict_fn="predict_proba",
                                     skops_trusted_types=SKOPS_TRUSTED)
+    if tags and info.registered_model_version is not None:
+        client = MlflowClient()
+        for k, v in tags.items():
+            client.set_model_version_tag(model_name(detector.person), str(info.registered_model_version), k, str(v))
     return info
 
 

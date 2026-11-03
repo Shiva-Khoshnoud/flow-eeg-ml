@@ -164,10 +164,12 @@ values are filled with calibration means), and `detect()` gives, for each new 10
 probability, a smoothed probability (mean of the last six windows, 60 s) and a label (flow if the
 smoothed probability is above 0.5). `extract_features()` computes the 32 window features from a
 person's cleaned EEG, ECG and breathing signals. Detectors are saved and versioned in the MLflow model
-registry as `flow-detector-<person>`.
+registry as `flow-detector-<person>`; loaded through MLflow's generic interface (`mlflow.pyfunc`),
+a detector returns the probabilities of frustration and flow per window.
 
 Demo (`scripts/calibrate_detect_demo.py`): each participant's detector is calibrated on the first two
-minutes of flow and of frustration and applied to the unseen third minute of each.
+minutes of flow and of frustration and applied to the unseen third minute of each. Detectors that the
+demo registers are tagged `purpose = demo`.
 
 | Held-out third minute (40 participants) | Result |
 |---|---|
