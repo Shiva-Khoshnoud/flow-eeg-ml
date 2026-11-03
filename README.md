@@ -13,7 +13,7 @@ command-line tool (`flowml`); API, Docker and CI not yet built. See [MODEL_CARD.
 | Do the paper's microstate results replicate with this pipeline? | Yes: 20 of 24 significance results match the paper's Table 1. |
 | Can flow be detected in a person the model has never seen? | No. All models stay at chance once time in session is controlled for. |
 | Can flow be told apart from frustration within one person, after calibration? | Yes: with 10-s windows of EEG, heart and breathing features, the flow and frustration segments are separated in 83% of paired comparisons (chance 50%; 35 of 40 participants above chance). |
-| Which signals point to flow in most people? | None reliably: the most informative signals (heart rate, breathing, EEG complexity) differ in direction between people. Weak tendencies (higher posterior theta and steadier breathing in flow) do not survive correction. |
+| Which signals point to flow in most people? | None reliably: the most informative signals (heart rate, breathing, EEG complexity) differ in direction between people. Weak tendencies (higher central and occipital theta and steadier breathing in flow) do not survive correction. |
 
 The main limitation: each person has one continuous flow segment and one frustration segment, so
 part of the within-person separability may reflect differences between recording periods rather than
