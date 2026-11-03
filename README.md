@@ -181,6 +181,13 @@ The calibration-quality check stored with each detector (mean 0.81) did not pred
 person's detector did on the held-out minute (Spearman rho = 0.19, p = 0.25), so it should not be read
 as a per-person guarantee.
 
+A per-person label threshold was also tested and not kept. It was set from out-of-fold probabilities
+on the calibration data (midpoint between the median smoothed probability of flow and of frustration).
+Correct labels: 64.2% vs 64.4% with the fixed 0.5 (3 participants better, 6 worse, 31 equal; paired
+Wilcoxon p = 0.81). The thresholds stayed close to 0.5 (0.42–0.62), so the label errors on the third
+minute probably come from changes after calibration, which a threshold set on the calibration minutes
+cannot capture.
+
 ### 4. Group-level physiology (each participant's flow vs frustration average)
 
 | Measure | Participants | Sign test |

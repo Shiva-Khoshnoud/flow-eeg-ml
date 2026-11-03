@@ -69,6 +69,7 @@ def test_save_and_load_through_mlflow_registry(tmp_path):
     new = fake_windows(seed=4)
     loaded = load_detector("sub-99", root=tmp_path)
     assert np.allclose(detect(loaded, new)["p_flow"], detect(det, new)["p_flow"])
+    assert loaded.n_windows == det.n_windows and loaded.quality["cv_folds"] == det.quality["cv_folds"]
     assert load_detector("sub-99", version=1, root=tmp_path) is not None
     from mlflow import MlflowClient
     from flowml.tracking import tracking_uri

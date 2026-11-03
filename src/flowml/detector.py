@@ -5,6 +5,7 @@ The detector is the main within-person model (scripts/within_person_10s.py) used
                           on one person's labelled 10-s windows (flow / frustration)
   detect     (inference)  apply the fitted model to new, unlabelled 10-s windows of the same person:
                           flow probability per window, a 60-s smoothed probability and a label
+                          (flow if the smoothed probability is above 0.5)
 
 Inputs are the 32 window features of the main analysis (6 heart + breathing, 26 EEG without
 temporal sites). extract_features() computes them from a person's cleaned EEG, ECG and breathing
@@ -167,10 +168,26 @@ def save_detector(detector, run, extra_metrics=None):
 
 
 def load_detector(person, version="latest", root=None):
-    """Load a registered detector ('latest' or a version number) as a Detector."""
+    """Load a registered detector ('latest' or a version number) as a Detector, with the window
+    counts, quality check and warnings logged in the run that registered it."""
     import mlflow
+    from mlflow import MlflowClient
     from flowml.config import PROJECT_ROOT
     from flowml.tracking import tracking_uri
-    mlflow.set_tracking_uri(tracking_uri(root or PROJECT_ROOT))
-    model = mlflow.sklearn.load_model(f"models:/{model_name(person)}/{version}")
-    return Detector(model=model, person=str(person))
+    uri = tracking_uri(root or PROJECT_ROOT)
+    mlflow.set_tracking_uri(uri)
+    client, name = MlflowClient(uri), model_name(person)
+    if version == "latest":
+        versions = client.search_model_versions(f"name='{name}'")
+        if not versions:
+            raise LookupError(f"no registered detector '{name}'")
+        mv = max(versions, key=lambda v: int(v.version))
+    else:
+        mv = client.get_model_version(name, str(version))
+    model = mlflow.sklearn.load_model(f"models:/{name}/{mv.version}")
+    data = client.get_run(mv.run_id).data
+    quality = {k: (int(v) if k == "cv_folds" else v) for k, v in data.metrics.items() if k.startswith("cv_")}
+    n_windows = {k.removeprefix("n_windows_"): int(v) for k, v in data.params.items() if k.startswith("n_windows_")}
+    warnings = data.tags["calibration_warnings"].split("; ") if "calibration_warnings" in data.tags else []
+    return Detector(model=model, person=str(person), n_windows=n_windows, quality=quality or None,
+                    warnings=warnings)

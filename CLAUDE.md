@@ -72,10 +72,12 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 - `extract_features` (signals -> 32 features per 10-s window), `calibrate` (at least 12 windows = 2 min per
   state), `detect` (p_flow, 60-s smoothed p_flow, label at 0.5), `save_detector` / `load_detector`
   (MLflow model registry, `flow-detector-<person>`; skops format with trusted type `numpy.dtype`).
+  `load_detector` also restores window counts, quality check and warnings from the registering run.
+- Decided (2026-11-03): the label stays at a fixed 0.5. A per-person threshold (midpoint of out-of-fold
+  smoothed medians on the calibration data) was tested and removed: 64.2% vs 64.4% correct labels,
+  p = 0.81 (README, detector section).
 
 ## Next steps
-1. Open decision: build the command-line tool next, or first improve the label (per-person threshold
-   from the calibration data instead of a fixed 0.5).
-2. Then: CLI (`flowml calibrate` / `flowml detect`), FastAPI service, Docker image, GitHub Actions CI
+1. CLI (`flowml calibrate` / `flowml detect`), then FastAPI service, Docker image, GitHub Actions CI
    running pytest, input monitoring (signal quality, feature ranges).
-3. Later: add participants 36, 43 and 44 from their EEGLAB files.
+2. Later: add participants 36, 43 and 44 from their EEGLAB files.
