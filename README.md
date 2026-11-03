@@ -3,8 +3,8 @@
 Detecting the flow state from EEG, heart and breathing signals recorded during video-game play.
 Built on the data of Khoshnoud, Alvarez Igarzábal & Wittmann (2026), *Brain Topography* 39:93.
 
-**Status (27 Oct 2026):** analysis complete for 40 participants; production components (CLI, API,
-Docker, CI) not yet built. See [MODEL_CARD.md](MODEL_CARD.md) for intended use and limitations.
+**Status (3 Nov 2026):** analysis complete for 40 participants; per-person detector with a
+command-line tool (`flowml`); API, Docker and CI not yet built. See [MODEL_CARD.md](MODEL_CARD.md) for intended use and limitations.
 
 ## Summary
 
@@ -194,6 +194,34 @@ Correct labels: 64.2% vs 64.4% with the fixed 0.5 (3 participants better, 6 wors
 Wilcoxon p = 0.81). The thresholds stayed close to 0.5 (0.42–0.62), so the label errors on the third
 minute probably come from changes after calibration, which a threshold set on the calibration minutes
 cannot capture.
+
+### Command-line tool (`flowml`)
+
+Installed with `pip install -e .` (`src/flowml/cli.py`; also `python -m flowml`). Example for one
+person, with times in seconds from the start of the recording:
+
+```
+flowml features  --eeg sub-41_clean_raw.fif --physio P41/G_0041.vhdr --start-s 360 --end-s 480 --state flow --out flow.csv
+flowml features  --eeg sub-41_clean_raw.fif --physio P41/G_0041.vhdr --start-s 840 --end-s 960 --state frustration --out frustration.csv
+flowml calibrate --person sub-41 --windows flow.csv frustration.csv
+flowml detect    --person sub-41 --windows later.csv --out detected.csv
+flowml info      --person sub-41
+```
+
+- `features`: cleaned EEG (the `.fif` files of `preprocess_all.py`) and the raw recording with ECG and
+  breathing channels → the 32 features per 10-s window, with the window start time and a 60-s block
+  number (used by the calibration quality check).
+- `calibrate`: at least 2 minutes per state; prints the quality check and warnings and registers the
+  detector in MLflow (`--no-register` only checks).
+- `detect`: flow probability, 60-s smoothed probability and label per window, in time order.
+- Input problems (too little calibration data, a span outside the recording, unknown person) give a
+  one-line message and exit code 2.
+
+The quality check leaves out one 60-s block per state. In the study design blocks are separated by
+30-s gaps; consecutive blocks of a continuous span are not, so the check is likely somewhat optimistic.
+Checked on participant 1 against the study tables: EEG and heart features are identical, breathing
+features differ slightly (the tool processes the given span, the study the whole 4-min segment), and
+the detector's probabilities on the held-out minute differ by at most 0.06 with the same labels.
 
 ### 4. Group-level physiology (each participant's flow vs frustration average)
 

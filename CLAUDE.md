@@ -7,7 +7,7 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 
 ## Setup
 - Windows, VS Code, Python 3.11 virtual environment `.venv` (CPU only; the GPU is too old for PyTorch).
-- `pip install -r requirements.txt`, `pip install -e .`, then `pytest` (49 tests should pass).
+- `pip install -r requirements.txt`, `pip install -e .`, then `pytest` (52 tests should pass).
 - All settings: `configs/default.yaml`. Library code: `src/flowml/`. One script per step: `scripts/`.
 - Data live in `data/raw/` and `data/processed/` and are never committed (git-ignored).
 
@@ -32,6 +32,7 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 | Within people, main (10-s windows) | `scripts/within_person_10s.py`, `scripts/within_person_shap.py`, `scripts/within_person_sign_stability.py` |
 | Within people, earlier 60-s analysis | `scripts/within_person.py` and the two scripts above with `--blocks-60s` |
 | Calibrate-then-detect demo | `scripts/calibrate_detect_demo.py` (registers 10 detectors in MLflow) |
+| Command-line tool | `flowml features / calibrate / detect / info` (`src/flowml/cli.py`, see README) |
 
 `--reuse` reuses saved features (fast); without it, features are rebuilt from the recordings.
 
@@ -78,8 +79,14 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 - Decided (2026-11-03): the label stays at a fixed 0.5. A per-person threshold (midpoint of out-of-fold
   smoothed medians on the calibration data) was tested and removed: 64.2% vs 64.4% correct labels,
   p = 0.81 (README, detector section).
+- CLI (`src/flowml/cli.py`, entry point in `pyproject.toml`): `features` (cleaned EEG .fif + raw .vhdr,
+  span in recording seconds -> window table with `t_start_s`, `block` = 60-s chunk, `state`), `calibrate`
+  (registers, tag `source=cli`; `--no-register`), `detect`, `info`; `--root` = registry folder.
+  Input problems -> one line + exit code 2. Contiguous blocks (no 30-s gaps) make the quality check
+  somewhat optimistic. Checked on sub-01 vs study tables: EEG/heart identical, breathing slightly
+  different, held-out p_flow within 0.06, same labels.
 
 ## Next steps
-1. CLI (`flowml calibrate` / `flowml detect`), then FastAPI service, Docker image, GitHub Actions CI
-   running pytest, input monitoring (signal quality, feature ranges).
+1. FastAPI service, Docker image, GitHub Actions CI running pytest, input monitoring (signal quality,
+   feature ranges).
 2. Later: add participants 36, 43 and 44 from their EEGLAB files.
