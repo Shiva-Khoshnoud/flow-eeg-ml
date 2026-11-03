@@ -7,7 +7,7 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 
 ## Setup
 - Windows, VS Code, Python 3.11 virtual environment `.venv` (CPU only; the GPU is too old for PyTorch).
-- `pip install -r requirements.txt`, `pip install -e .`, then `pytest` (52 tests should pass).
+- `pip install -r requirements.txt`, `pip install -e .`, then `pytest` (55 tests should pass).
 - All settings: `configs/default.yaml`. Library code: `src/flowml/`. One script per step: `scripts/`.
 - Data live in `data/raw/` and `data/processed/` and are never committed (git-ignored).
 
@@ -21,7 +21,7 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 ## Run order
 | Step | Script |
 |---|---|
-| Clean EEG | `scripts/preprocess_all.py` |
+| Clean EEG | `scripts/preprocess_all.py` (one recording: `flowml preprocess`) |
 | Microstate maps | `scripts/microstate_maps.py` |
 | Paper replication | `scripts/replicate_with_paper_maps.py`, `scripts/crossfit_check.py` |
 | Microstate features | `scripts/microstate_features.py` |
@@ -32,7 +32,7 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 | Within people, main (10-s windows) | `scripts/within_person_10s.py`, `scripts/within_person_shap.py`, `scripts/within_person_sign_stability.py` |
 | Within people, earlier 60-s analysis | `scripts/within_person.py` and the two scripts above with `--blocks-60s` |
 | Calibrate-then-detect demo | `scripts/calibrate_detect_demo.py` (registers 10 detectors in MLflow) |
-| Command-line tool | `flowml features / calibrate / detect / info` (`src/flowml/cli.py`, see README) |
+| Command-line tool | `flowml run` (whole workflow); single steps `preprocess / features / calibrate / detect / info` (`src/flowml/cli.py`, see README) |
 
 `--reuse` reuses saved features (fast); without it, features are rebuilt from the recordings.
 
@@ -79,6 +79,17 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 - Decided (2026-11-03): the label stays at a fixed 0.5. A per-person threshold (midpoint of out-of-fold
   smoothed medians on the calibration data) was tested and removed: 64.2% vs 64.4% correct labels,
   p = 0.81 (README, detector section).
+- CLI `preprocess` (2026-11-03): raw recording -> cleaned EEG via `preprocess.preprocess_recording`
+  (shared with `preprocess_subject` / `preprocess_all.py`); `--crop-minutes` (study: 25),
+  `--online-reference` (default Fz), `--qc`. sub-01 output equals the study file (max diff 3e-6 µV).
+  Four known MNE notices are filtered in the CLI (montage 'standard_1020' is deprecated, removed in
+  MNE 1.14 -> config needs a change before upgrading MNE; ICLabel 1-100 Hz note).
+- CLI `run` (2026-11-03, the main use): raw recording + `--flow START END` + `--frustration START END`
+  (>= 240 s each, first 240 s used) -> clean whole recording -> study blocks 0-60/90-150/180-240 s
+  (`extract_features(blocks=)`, 30-s context inside the block) -> calibrate on blocks 1-2, detect on
+  held-out block 3 (as the demo) -> registers the tested model; writes clean fif, windows.csv,
+  detection.csv, summary.json. sub-01: features equal the study table, p_flow equals the demo (<1e-5).
+  Only the labelled periods are used; no whole-session detection (user's decision, not to be reported).
 - CLI (`src/flowml/cli.py`, entry point in `pyproject.toml`): `features` (cleaned EEG .fif + raw .vhdr,
   span in recording seconds -> window table with `t_start_s`, `block` = 60-s chunk, `state`), `calibrate`
   (registers, tag `source=cli`; `--no-register`), `detect`, `info`; `--root` = registry folder.

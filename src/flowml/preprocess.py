@@ -33,8 +33,13 @@ def find_vhdr(raw_dir, subject):
 
 
 def load_raw(vhdr, pp):
-    """Read the recording, label the extra channels, add the reference electrode back."""
-    raw = mne.io.read_raw_brainvision(vhdr, preload=True, verbose="error")
+    """Read the recording (BrainVision .vhdr, or any format MNE reads by extension), label the extra
+    channels, add the reference electrode back."""
+    vhdr = Path(vhdr)
+    if vhdr.suffix.lower() == ".vhdr":
+        raw = mne.io.read_raw_brainvision(vhdr, preload=True, verbose="error")
+    else:
+        raw = mne.io.read_raw(vhdr, preload=True, verbose="error")
     raw.set_channel_types({ch: t for ch, t in pp["extra_channels"].items() if ch in raw.ch_names})
     raw.pick(["eeg", "ecg"])                      # drop respiration; keep ECG for checks
     if pp["online_reference"]:
@@ -153,15 +158,29 @@ def mark_bad_windows(raw, pp):
 
 
 def preprocess_subject(subject, cfg):
-    """Full pipeline for one subject. Returns (clean_raw, qc_dict)."""
-    d, pp = cfg["data"], cfg["preprocess"]
+    """Full pipeline for one study subject (found in data/raw, cropped to the session).
+    Returns (clean_raw, qc_dict)."""
+    d = cfg["data"]
     vhdr = find_vhdr(PROJECT_ROOT / d["raw_dir"], subject)
+    try:
+        clean, qc = preprocess_recording(vhdr, cfg["preprocess"], session_minutes=d["session_minutes"])
+    except PreprocessError as e:
+        raise PreprocessError(f"subject {subject}: {e}") from None
+    return clean, {"subject": subject, **qc}
+
+
+def preprocess_recording(path, pp, session_minutes=None):
+    """Full pipeline for one recording file (also used by `flowml preprocess`). With session_minutes,
+    keep minute 0 to session_minutes. Returns (clean_raw, qc_dict)."""
+    vhdr = Path(path)
     raw = load_raw(vhdr, pp)
-    raw = crop_session(raw, d["session_minutes"])
+    if session_minutes:
+        raw = crop_session(raw, session_minutes)
     raw = filter_and_resample(raw, pp)
     raw.info["bads"] = find_bad_channels(raw, pp)
     if len(raw.info["bads"]) > pp["max_bad_channels"]:
-        raise PreprocessError(f"subject {subject}: {len(raw.info['bads'])} bad channels {raw.info['bads']}")
+        raise PreprocessError(f"{len(raw.info['bads'])} bad channels {raw.info['bads']} "
+                              f"(more than {pp['max_bad_channels']})")
     raw = run_asr(raw, pp)
     clean, ica, labels = run_ica(raw, pp)
     bads = list(clean.info["bads"])
@@ -169,7 +188,6 @@ def preprocess_subject(subject, cfg):
     clean.set_eeg_reference("average", verbose="error")
     bad_fraction = mark_bad_windows(clean, pp) if pp["max_abs_uv"] else 0.0
     qc = {
-        "subject": subject,
         "file": vhdr.name,
         "minutes": round(clean.times[-1] / 60, 3),
         "bad_channels": ",".join(bads),

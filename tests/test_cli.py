@@ -5,6 +5,10 @@ import pytest
 from flowml.cli import main
 from flowml.detector import FEATURES
 
+# the 31 recorded EEG channels of the study (Fz, the online reference, is not recorded)
+EEG_RECORDED = ["Fp1", "F3", "F7", "FT9", "FC5", "FC1", "C3", "T7", "TP9", "CP5", "CP1", "Pz", "P3", "P7", "O1",
+                "Oz", "O2", "P4", "P8", "TP10", "CP6", "CP2", "Cz", "C4", "T8", "FT10", "FC6", "FC2", "F4", "F8", "Fp2"]
+
 
 def windows(state, effect=2.0, blocks=2, n_per_block=6, seed=0, t0=0.0):
     """Synthetic window table of one recording span: 'hr_mean' separates the states."""
@@ -68,6 +72,81 @@ def test_no_register_and_input_errors(tmp_path, tables, capsys):
                  str(tmp_path / "x.csv"), "--root", root]) == 2
     assert "no detector for sub-98" in capsys.readouterr().err
     assert main(["calibrate", "--person", "x", "--windows", str(tmp_path / "missing.csv"), "--root", root]) == 2
+
+
+def fake_recording(path, minutes=2.0, sfreq=250, independent=False, seed=0):
+    """Raw recording as in the study: 31 EEG channels (Fz is the unrecorded reference), ECG and RP.
+    EEG mixes 4 shared sources plus noise (channels correlate like real EEG); independent=True gives
+    pure noise, so every channel looks bad."""
+    import mne
+    import neurokit2 as nk
+    rng = np.random.default_rng(seed)
+    n = int(minutes * 60 * sfreq)
+    if independent:
+        eeg = rng.normal(size=(len(EEG_RECORDED), n)) * 10
+    else:
+        src = mne.filter.filter_data(np.cumsum(rng.normal(size=(4, n)), axis=1), sfreq, 1, 40, verbose="error")
+        src /= src.std(axis=1, keepdims=True)
+        eeg = rng.uniform(-1, 1, size=(len(EEG_RECORDED), 4)) @ src * 10 + rng.normal(size=(len(EEG_RECORDED), n))
+    ecg = nk.ecg_simulate(duration=int(minutes * 60), sampling_rate=sfreq, heart_rate=70, random_state=seed)[:n]
+    rsp = nk.rsp_simulate(duration=int(minutes * 60), sampling_rate=sfreq, respiratory_rate=15, random_state=seed)[:n]
+    info = mne.create_info(EEG_RECORDED + ["ECG", "RP"], sfreq, ["eeg"] * len(EEG_RECORDED) + ["misc", "misc"])
+    mne.io.RawArray(np.vstack([eeg * 1e-6, ecg * 1e-3, rsp]), info, verbose="error").save(path, verbose="error")
+    return path
+
+
+def test_preprocess_cleans_a_recording(tmp_path, capsys):
+    import mne
+    raw = fake_recording(tmp_path / "rec_raw.fif")
+    out = tmp_path / "clean" / "sub-99_clean_raw.fif"
+    assert main(["preprocess", "--raw", str(raw), "--out", str(out), "--qc", str(tmp_path / "qc.csv")]) == 0
+    clean = mne.io.read_raw_fif(out, verbose="error")
+    assert "Fz" in clean.ch_names and "ECG" in clean.ch_names and "RP" not in clean.ch_names
+    assert clean.info["sfreq"] == 250 and clean.info["custom_ref_applied"]
+    qc = pd.read_csv(tmp_path / "qc.csv")
+    assert qc.loc[0, "minutes"] == pytest.approx(2.0, abs=0.01) and "n_ica_removed" in qc.columns
+    assert "ICA components removed" in capsys.readouterr().out
+
+
+def test_preprocess_input_errors(tmp_path, capsys):
+    noise = fake_recording(tmp_path / "noise_raw.fif", minutes=1.0, independent=True)
+    assert main(["preprocess", "--raw", str(noise), "--out", str(tmp_path / "x_raw.fif")]) == 2
+    assert "bad channels" in capsys.readouterr().err                         # every channel looks bad
+    assert main(["preprocess", "--raw", str(noise), "--out", str(tmp_path / "x.fif")]) == 2
+    assert "_raw.fif" in capsys.readouterr().err
+    assert main(["preprocess", "--raw", str(noise), "--out", str(tmp_path / "x_raw.fif"),
+                 "--crop-minutes", "25"]) == 2                               # recording too short
+    assert "need 25" in capsys.readouterr().err
+
+
+def test_run_whole_workflow(tmp_path, capsys):
+    """Raw recording + periods -> cleaned EEG, windows of the study's blocks, held-out detection, registry."""
+    import json
+    raw = fake_recording(tmp_path / "rec_raw.fif", minutes=9.0, seed=1)
+    root, out = str(tmp_path), tmp_path / "res"
+    assert main(["run", "--raw", str(raw), "--person", "sub-97", "--flow", "20", "280",
+                 "--frustration", "290", "530", "--out-dir", str(out), "--root", root]) == 0
+    assert "the first 240 s (20-260 s) are used" in capsys.readouterr().out
+    w = pd.read_csv(out / "windows.csv")
+    assert len(w) == 36 and set(FEATURES) <= set(w.columns)
+    flow = w[w.state == "flow"]
+    assert list(flow.t_start_s[flow.block == 1]) == [110, 120, 130, 140, 150, 160]     # 90-150 s after 20 s
+    assert (w.role == "test").sum() == 12 and set(w.block[w.role == "test"]) == {2}
+    det = pd.read_csv(out / "detection.csv")
+    assert len(det) == 12 and set(det.role) == {"test"} and {"p_flow", "p_flow_smooth", "label"} <= set(det.columns)
+    s = json.loads((out / "summary.json").read_text())
+    assert s["n_windows"] == {"flow": 12, "frustration": 12} and s["registered_version"] == 1
+    assert {"paired_acc", "window_auc", "label_acc_smooth"} <= set(s["heldout"])
+    assert (out / "sub-97_clean_raw.fif").exists()
+
+    # input errors are found before the slow cleaning step
+    args = ["run", "--raw", str(raw), "--person", "x", "--out-dir", str(out), "--root", root]
+    assert main(args + ["--flow", "20", "200", "--frustration", "290", "530"]) == 2
+    assert "at least 240 s" in capsys.readouterr().err
+    assert main(args + ["--flow", "20", "280", "--frustration", "200", "450"]) == 2
+    assert "overlap" in capsys.readouterr().err
+    assert main(args + ["--flow", "20", "280", "--frustration", "300", "600"]) == 2
+    assert "outside the recording" in capsys.readouterr().err
 
 
 def test_features_from_recordings(tmp_path, capsys):

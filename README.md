@@ -197,17 +197,49 @@ cannot capture.
 
 ### Command-line tool (`flowml`)
 
-Installed with `pip install -e .` (`src/flowml/cli.py`; also `python -m flowml`). Example for one
-person, with times in seconds from the start of the recording:
+Installed with `pip install -e .` (`src/flowml/cli.py`; also `python -m flowml`). For a person with a
+recording of EEG, ECG and breathing (RP), e.g. a 25-minute session, and known start and end times of a
+flow and a frustration period (seconds from the start of the recording), one command runs the whole
+workflow:
 
 ```
-flowml features  --eeg sub-41_clean_raw.fif --physio P41/G_0041.vhdr --start-s 360 --end-s 480 --state flow --out flow.csv
-flowml features  --eeg sub-41_clean_raw.fif --physio P41/G_0041.vhdr --start-s 840 --end-s 960 --state frustration --out frustration.csv
-flowml calibrate --person sub-41 --windows flow.csv frustration.csv
-flowml detect    --person sub-41 --windows later.csv --out detected.csv
-flowml info      --person sub-41
+flowml run --raw P41/G_0041.vhdr --person sub-41 --flow 360 600 --frustration 840 1080 --crop-minutes 25 --out-dir results/sub-41
 ```
 
+1. Cleans the EEG of the whole recording (as `preprocess` below).
+2. Takes the first 240 s of each period and, as in the study, three 60-s blocks with 30-s gaps
+   (0–60, 90–150, 180–240 s); 10-s window features inside the blocks. Periods shorter than 240 s or
+   overlapping periods are rejected before the cleaning starts.
+3. Calibrates on blocks 1 and 2 of each period (2 minutes per state), with the quality check.
+4. Detects on block 3 of each period, which the detector has not seen, and reports whether the flow
+   minute scored above the frustration minute, the window AUC and the share of correct labels. With
+   one held-out minute per state this is a single comparison for one person, not a significance test.
+5. Registers the tested detector in MLflow (`--no-register` skips this) and writes the cleaned EEG,
+   `windows.csv` (all windows with state, block and role calibration / test), `detection.csv` and
+   `summary.json` to `--out-dir`.
+
+Only the two labelled periods are used. On participant 1 (about 1 min 45 s), the features equal the
+study's window table (largest difference 8e-5, one EEG feature) and the held-out probabilities equal
+the demo's (difference below 1e-5, same labels).
+
+The single steps can also be run separately, e.g. with other periods or other recordings:
+
+```
+flowml preprocess --raw P41/G_0041.vhdr --out sub-41_clean_raw.fif
+flowml features   --eeg sub-41_clean_raw.fif --physio P41/G_0041.vhdr --start-s 360 --end-s 600 --state flow --out flow.csv
+flowml features   --eeg sub-41_clean_raw.fif --physio P41/G_0041.vhdr --start-s 840 --end-s 1080 --state frustration --out frustration.csv
+flowml calibrate  --person sub-41 --windows flow.csv frustration.csv
+flowml detect     --person sub-41 --windows later.csv --out detected.csv
+flowml info       --person sub-41
+```
+
+- `preprocess`: the study's EEG cleaning (`src/flowml/preprocess.py`: 1–40 Hz, 250 Hz, bad channels,
+  ASR, ICA with ICLabel, interpolation, average reference) on one recording, about 1–2 minutes;
+  `--crop-minutes 25` keeps the first 25 minutes as in the study. Expects the study's montage
+  (standard 10-20 names, unrecorded reference Fz added back; `--online-reference none` if the reference
+  is in the data). ICA is fitted on the whole recording, so this is for recorded sessions, not live use.
+  ICLabel was designed for 1–100 Hz data and is applied here to 1–40 Hz data, as in the study.
+  On participant 1 the result equals the study's cleaned file (largest difference 3e-6 µV).
 - `features`: cleaned EEG (the `.fif` files of `preprocess_all.py`) and the raw recording with ECG and
   breathing channels → the 32 features per 10-s window, with the window start time and a 60-s block
   number (used by the calibration quality check).
@@ -217,11 +249,11 @@ flowml info      --person sub-41
 - Input problems (too little calibration data, a span outside the recording, unknown person) give a
   one-line message and exit code 2.
 
-The quality check leaves out one 60-s block per state. In the study design blocks are separated by
-30-s gaps; consecutive blocks of a continuous span are not, so the check is likely somewhat optimistic.
+With the separate `features` command, blocks are consecutive 60-s chunks of the span, without the
+study's 30-s gaps, so the quality check is likely somewhat optimistic; `run` uses the study's blocks.
 Checked on participant 1 against the study tables: EEG and heart features are identical, breathing
-features differ slightly (the tool processes the given span, the study the whole 4-min segment), and
-the detector's probabilities on the held-out minute differ by at most 0.06 with the same labels.
+features differ slightly (the study keeps the 30-s breathing context inside each 60-s block), and the
+detector's probabilities on the held-out minute differ by at most 0.06 with the same labels.
 
 ### 4. Group-level physiology (each participant's flow vs frustration average)
 

@@ -35,20 +35,34 @@ class CalibrationError(ValueError):
 
 
 # ---------------------------------------------------------------- features
-def extract_features(eeg, ch_names, eeg_sfreq, ecg, rsp, phys_sfreq, win_s=WIN_S, context_s=CONTEXT_S):
+def extract_features(eeg, ch_names, eeg_sfreq, ecg, rsp, phys_sfreq, win_s=WIN_S, context_s=CONTEXT_S,
+                     blocks=None):
     """One continuous recording -> one row per 10-s window (t_start_s + the 32 features).
     eeg: channels x samples (cleaned, average reference, volts); ecg, rsp: 1-D arrays covering the
-    same time span. Breathing-rate variability uses the 30 s around each window, inside the recording."""
+    same time span. Breathing-rate variability uses the 30 s around each window, inside the recording.
+    blocks: optional list of (start, end) seconds, e.g. the study's [(0, 60), (90, 150), (180, 240)];
+    then only windows inside the blocks are returned (with a 'block' column, 0, 1, ...) and the 30-s
+    context stays inside each window's block, as in the study."""
     duration = min(eeg.shape[1] / eeg_sfreq, len(ecg) / phys_sfreq, len(rsp) / phys_sfreq)
-    starts = np.arange(0, int(duration // win_s)) * win_s
-    if len(starts) == 0:
+    if blocks is None:
+        spans = [(float(s), 0.0, duration) for s in np.arange(0, int(duration // win_s)) * win_s]
+        ids = [None] * len(spans)
+    else:
+        if max(b for _, b in blocks) > duration + 1e-9:
+            raise ValueError(f"blocks end at {max(b for _, b in blocks):g} s, the signals at {duration:.1f} s")
+        spans, ids = [], []
+        for k, (a, b) in enumerate(blocks):
+            for w in range(int((b - a) // win_s)):
+                spans.append((a + w * win_s, a, b)); ids.append(k)
+    if len(spans) == 0:
         raise ValueError(f"recording shorter than one {win_s}-s window")
-    physio = physio_window_rows(ecg, rsp, phys_sfreq, [(s, 0.0, duration) for s in starts], win_s, context_s)
+    physio = physio_window_rows(ecg, rsp, phys_sfreq, spans, win_s, context_s)
     rows = []
-    for s, p in zip(starts, physio):
-        i0 = int(s * eeg_sfreq)
+    for (s, _, _), k, p in zip(spans, ids, physio):
+        i0 = int(round(s * eeg_sfreq))
         eegf = window_features(eeg[:, i0:i0 + int(win_s * eeg_sfreq)], ch_names, eeg_sfreq)
-        rows.append({"t_start_s": float(s), **p, **{k: eegf[k] for k in FEATURES if k in eegf}})
+        rows.append({"t_start_s": float(s), **({} if k is None else {"block": k}),
+                     **p, **{k_: eegf[k_] for k_ in FEATURES if k_ in eegf}})
     return pd.DataFrame(rows)
 
 
