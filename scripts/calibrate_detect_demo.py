@@ -8,8 +8,16 @@ Scores per participant:
   paired_acc         mean p(flow) of the flow minute above that of the frustration minute?
   window_auc         ranking of the 12 single test windows
   label_acc_window   share of the 12 test windows labelled correctly from p_flow > 0.5
-  label_acc_smooth   the same from the 60-s smoothed probability (the detector's label)
+  label_acc_smooth   the same from the smoothed probability (the detector's label); the test minute has
+                     only 6 windows, so window k is smoothed over the k + 1 windows seen so far (10-60 s)
   label_acc_flow / label_acc_frustration   label_acc_smooth for each state separately
+Tests across participants (one-sided, vs chance):
+  paired_acc         exact binomial test on the participants with a correct vs wrong ranking (ties left out)
+  other scores       Wilcoxon signed-rank test vs 0.5 (participants at exactly 0.5 kept, Pratt method)
+Calibration check vs held-out result (Spearman, like-for-like): calibration window AUC vs held-out
+window AUC, and calibration paired accuracy vs held-out paired accuracy.
+Participants whose data cannot give a detector (too few calibration windows, no test minute) are
+skipped with a printed reason.
 The first --register participants' detectors are saved in the MLflow model registry
 (flow-detector-sub-XX, experiment 'flow-detector'), with their held-out scores.
 Outputs: data/processed/detector_demo_windows.csv (every test window), detector_demo_scores.csv,
@@ -23,11 +31,12 @@ import warnings
 
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr, wilcoxon
+from scipy.stats import binomtest, spearmanr, wilcoxon
 from sklearn.metrics import roc_auc_score
 
 from flowml.config import PROJECT_ROOT, load_config
-from flowml.detector import MIN_WINDOWS_PER_STATE, SMOOTH_WINDOWS, calibrate, detect, model_name, save_detector
+from flowml.detector import (MIN_WINDOWS_PER_STATE, SMOOTH_WINDOWS, CalibrationError, calibrate, detect, model_name,
+                             save_detector)
 from flowml.tracking import track_run
 
 warnings.filterwarnings("ignore")
@@ -35,8 +44,23 @@ CAL_BLOCKS, TEST_BLOCK = (0, 1), 2
 
 
 def p_above(x):
-    x = x - 0.5
-    return wilcoxon(x, alternative="greater").pvalue if (x != 0).any() else 1.0
+    """Wilcoxon signed-rank test, one-sided, scores above 0.5; values at exactly 0.5 kept (Pratt)."""
+    x = np.asarray(x) - 0.5
+    return wilcoxon(x, alternative="greater", zero_method="pratt").pvalue if (x != 0).any() else 1.0
+
+
+def p_binomial(paired):
+    """Exact binomial test, one-sided: more correct (1) than wrong (0) rankings; ties (0.5) left out."""
+    n_correct, n_wrong = int((paired == 1).sum()), int((paired == 0).sum())
+    return binomtest(n_correct, n_correct + n_wrong, alternative="greater").pvalue if n_correct + n_wrong else 1.0
+
+
+def rho(sc, a, b):
+    """Spearman correlation between two score columns (NaN if a column is missing or constant)."""
+    if a not in sc or b not in sc or sc[a].nunique() < 2 or sc[b].nunique() < 2:
+        return np.nan, np.nan
+    r = spearmanr(sc[a], sc[b])
+    return float(r.statistic), float(r.pvalue)
 
 
 def main():
@@ -50,17 +74,27 @@ def main():
     subjects = sorted(win.subject.unique())
     to_register = set(subjects[:args.register]) if not args.no_mlflow else set()
 
-    rows, wins = [], []
+    rows, wins, skipped = [], [], []
     for s in subjects:
-        d = win[win.subject == s].sort_values(["state", "block", "window"])
+        d = win[win.subject == s].sort_values(["state", "block", "window"])   # detect() needs time order
         person = f"sub-{s:02d}"
-        det = calibrate(d[d.block.isin(CAL_BLOCKS)], person)
-        res = {st: detect(det, d[(d.state == st) & (d.block == TEST_BLOCK)]) for st in ("flow", "frustration")}
+        test = {st: d[(d.state == st) & (d.block == TEST_BLOCK)] for st in ("flow", "frustration")}
+        if any(t.empty for t in test.values()):
+            skipped.append(s)
+            print(f"{person}: skipped (no test block {TEST_BLOCK} for both states)", flush=True)
+            continue
+        try:
+            det = calibrate(d[d.block.isin(CAL_BLOCKS)], person)
+        except CalibrationError as e:
+            skipped.append(s)
+            print(f"{person}: skipped ({e})", flush=True)
+            continue
+        res = {st: detect(det, t) for st, t in test.items()}
         p_f, p_r = res["flow"]["p_flow"], res["frustration"]["p_flow"]
         truth = np.r_[np.ones(len(p_f)), np.zeros(len(p_r))]
         p_all = np.r_[p_f, p_r]
         sm_all = np.r_[res["flow"]["p_flow_smooth"], res["frustration"]["p_flow_smooth"]]
-        row = {"subject": s, **det.quality,
+        row = {"subject": s, **(det.quality or {}),
                "paired_acc": 1.0 if p_f.mean() > p_r.mean() else 0.5 if p_f.mean() == p_r.mean() else 0.0,
                "window_auc": roc_auc_score(truth, p_all),
                "label_acc_window": float(((p_all > 0.5) == truth).mean()),
@@ -82,15 +116,19 @@ def main():
     wn = pd.concat(wins, ignore_index=True)
     sc.to_csv(out / "detector_demo_scores.csv", index=False)
     wn.to_csv(out / "detector_demo_windows.csv", index=False)
-    rho = spearmanr(sc.cv_paired_acc, sc.window_auc)
-    summ = {"n_participants": len(sc), "paired_acc": sc.paired_acc.mean(), "p_paired_vs_chance": p_above(sc.paired_acc),
+    rho_auc, p_rho_auc = rho(sc, "cv_window_auc", "window_auc")
+    rho_paired, p_rho_paired = rho(sc, "cv_paired_acc", "paired_acc")
+    summ = {"n_participants": len(sc), "n_skipped": len(skipped),
+            "paired_acc": sc.paired_acc.mean(), "p_paired_vs_chance": p_binomial(sc.paired_acc),
             "n_paired_correct": int((sc.paired_acc == 1).sum()),
             "window_auc": sc.window_auc.mean(), "p_window_auc_vs_chance": p_above(sc.window_auc),
             "label_acc_window": sc.label_acc_window.mean(), "label_acc_smooth": sc.label_acc_smooth.mean(),
             "p_label_smooth_vs_chance": p_above(sc.label_acc_smooth),
             "label_acc_flow": sc.label_acc_flow.mean(), "label_acc_frustration": sc.label_acc_frustration.mean(),
-            "calibration_cv_paired_acc": sc.cv_paired_acc.mean(),
-            "rho_calibration_quality_vs_heldout_auc": rho.statistic, "p_rho": rho.pvalue}
+            "calibration_cv_paired_acc": sc["cv_paired_acc"].mean() if "cv_paired_acc" in sc else np.nan,
+            "calibration_cv_window_auc": sc["cv_window_auc"].mean() if "cv_window_auc" in sc else np.nan,
+            "rho_cv_window_auc_vs_heldout_window_auc": rho_auc, "p_rho_window_auc": p_rho_auc,
+            "rho_cv_paired_acc_vs_heldout_paired_acc": rho_paired, "p_rho_paired_acc": p_rho_paired}
     pd.DataFrame([summ]).to_csv(out / "detector_demo_summary.csv", index=False)
 
     pd.set_option("display.width", 200)

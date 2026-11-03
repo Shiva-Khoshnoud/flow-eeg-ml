@@ -171,15 +171,20 @@ minutes of flow and of frustration and applied to the unseen third minute of eac
 
 | Held-out third minute (40 participants) | Result |
 |---|---|
-| Flow minute scored above frustration minute | 29 / 40 (0.73; p = 0.002) |
+| Flow minute scored above frustration minute | 29 / 40 (0.73; p = 0.003) |
 | Single-window AUC | 0.69 |
-| Correct labels (60-s smoothed, threshold 0.5) | 64% (flow 67%, frustration 62%; p = 0.008) |
+| Correct labels (smoothed, threshold 0.5) | 64% (flow 67%, frustration 62%; p = 0.007) |
+
+Tests are one-sided against chance: an exact binomial test for the 29 of 40, and Wilcoxon signed-rank
+tests for the label accuracy. The test minute has only six windows, so its labels are smoothed over the
+windows seen so far (10 to 60 s); in continuous use, the smoothing window would already be full.
 
 These scores are lower than in the main analysis (0.83), which tests every block of a segment; here
 the detector only sees the first two minutes and must generalise forward in time to the last minute.
-The calibration-quality check stored with each detector (mean 0.81) did not predict how well a
-person's detector did on the held-out minute (Spearman rho = 0.19, p = 0.25), so it should not be read
-as a per-person guarantee.
+The calibration-quality check stored with each detector did not clearly predict how well a person's
+detector did on the held-out minute: Spearman rho = 0.28 (p = 0.078) between calibration and held-out
+window AUC, and rho = 0.20 (p = 0.22) between calibration and held-out paired accuracy. It should not
+be read as a per-person guarantee.
 
 A per-person label threshold was also tested and not kept. It was set from out-of-fold probabilities
 on the calibration data (midpoint between the median smoothed probability of flow and of frustration).

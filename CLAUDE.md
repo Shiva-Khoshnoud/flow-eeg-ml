@@ -46,8 +46,8 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 - Explanations: the strongest cues (heart rate, breathing, EEG complexity) differ in direction between
   people; weak shared tendencies (steadier breathing, higher central theta in flow) do not survive FDR.
 - Detector demo (calibrate on 2 min per state, detect on the unseen third minute): 29 of 40 correct,
-  window AUC 0.69, correct labels 64%. The stored calibration-quality score did not predict held-out
-  performance (rho = 0.19, p = 0.25).
+  window AUC 0.69, correct labels 64%. The stored calibration-quality check did not clearly predict
+  held-out performance (window AUC: rho = 0.28, p = 0.078; paired accuracy: rho = 0.20, p = 0.22).
 
 ## Design rules (keep these)
 - No leakage: nothing from a test participant or test block is used to fit anything (maps, scalers, models).
