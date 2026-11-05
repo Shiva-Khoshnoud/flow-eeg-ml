@@ -1,10 +1,12 @@
 # flow-eeg-ml
 
+[![tests](https://github.com/Shiva-Khoshnoud/flow-eeg-ml/actions/workflows/tests.yml/badge.svg)](https://github.com/Shiva-Khoshnoud/flow-eeg-ml/actions/workflows/tests.yml)
+
 Detecting the flow state from EEG, heart and breathing signals recorded during video-game play.
 Built on the data of Khoshnoud, Alvarez Igarzábal & Wittmann (2026), *Brain Topography* 39:93.
 
-**Status (3 Nov 2026):** analysis complete for 40 participants; per-person detector with a
-command-line tool (`flowml`); API, Docker and CI not yet built. See [MODEL_CARD.md](MODEL_CARD.md) for intended use and limitations.
+**Status (5 Nov 2026):** analysis complete for 40 participants; per-person detector with a
+command-line tool (`flowml`); tests run automatically on GitHub (CI); API and Docker not yet built. See [MODEL_CARD.md](MODEL_CARD.md) for intended use and limitations.
 
 ## Summary
 
@@ -313,6 +315,16 @@ pip install -r requirements.txt
 pip install -e .
 pytest
 ```
+
+For the exact package versions used here (torch as the CPU build), install the lock file instead of
+`requirements.txt`:
+
+```
+pip install -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cpu
+```
+
+GitHub Actions (`.github/workflows/tests.yml`) installs these versions on Linux (Python 3.11) and runs
+all tests after every push to `main`; the badge at the top shows the result.
 
 Run in this order (each script's docstring lists its outputs):
 

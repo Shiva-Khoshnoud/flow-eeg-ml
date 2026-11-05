@@ -10,6 +10,10 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 - `pip install -r requirements.txt`, `pip install -e .`, then `pytest` (57 tests should pass).
 - All settings: `configs/default.yaml`. Library code: `src/flowml/`. One script per step: `scripts/`.
 - Data live in `data/raw/` and `data/processed/` and are never committed (git-ignored).
+- CI (2026-11-05): `.github/workflows/tests.yml` runs `pytest` on ubuntu, Python 3.11, after each push / PR
+  to main, installing `requirements-lock.txt` (pip freeze of `.venv` without flowml and pywin32; torch
+  pinned as `+cpu`, needs `--extra-index-url https://download.pytorch.org/whl/cpu`). After adding or
+  upgrading a package, regenerate the lock file the same way. Tests must not need files from `data/`.
 
 ## Data
 - Three 4-min segments per person (boredom, flow, frustration) from `data/raw/IntervalOnsets.xlsx`.
@@ -99,6 +103,6 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
   different, held-out p_flow within 0.06, same labels.
 
 ## Next steps
-1. FastAPI service, Docker image, GitHub Actions CI running pytest, input monitoring (signal quality,
-   feature ranges).
+1. Done: CI. Next, one step at a time (plan agreed 2026-11-05): input monitoring (signal quality,
+   feature ranges; flags only) -> FastAPI service on feature windows -> Docker image (no torch; built in CI).
 2. Later: add participants 36, 43 and 44 from their EEGLAB files.
