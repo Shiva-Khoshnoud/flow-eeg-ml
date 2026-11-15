@@ -7,13 +7,15 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 
 ## Setup
 - Windows, VS Code, Python 3.11 virtual environment `.venv` (CPU only; the GPU is too old for PyTorch).
-- `pip install -r requirements.txt`, `pip install -e .`, then `pytest` (68 tests should pass).
+- `pip install -r requirements.txt`, `pip install -e .`, then `pytest` (69 tests should pass).
 - All settings: `configs/default.yaml`. Library code: `src/flowml/`. One script per step: `scripts/`.
 - Data live in `data/raw/` and `data/processed/` and are never committed (git-ignored).
 - CI (2026-11-05): `.github/workflows/tests.yml` runs `pytest` on ubuntu, Python 3.11, after each push / PR
   to main, installing `requirements-lock.txt` (pip freeze of `.venv` without flowml and pywin32; torch
   pinned as `+cpu`, needs `--extra-index-url https://download.pytorch.org/whl/cpu`). After adding or
   upgrading a package, regenerate the lock file the same way. Tests must not need files from `data/`.
+  Second job `docker` (2026-11-15): builds the image, `/health` from outside, then `scripts/check_service.py`
+  inside the container (calibrate + detect on synthetic windows, the container's own empty registry).
 
 ## Data
 - Three 4-min segments per person (boredom, flow, frustration) from `data/raw/IntervalOnsets.xlsx`.
@@ -124,7 +126,17 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 - Main `mlflow.db` holds the demo run + 10 demo detectors (sub-01 ... sub-11, `purpose=demo`, run
   2026-11-15); `flowml run` tests went to `data/processed/cli_test/` (separate registry).
 
+## Docker (2026-11-15)
+- `Dockerfile` (python:3.11-slim, non-root user `flowml`, port 8000, `FLOWML_REGISTRY=/registry`, HEALTHCHECK),
+  `requirements-service.txt` installed with `-c requirements-lock.txt` (no torch; antropy, fooof, neurokit2
+  and mne are needed because `detector.py` imports the feature code at import time), `.dockerignore`
+  admits only src/, configs/, pyproject.toml and the package lists. Not published to any image registry.
+- MLflow stores absolute artifact paths (`file:///D:/...`); `detector._model_files` falls back to
+  `<root>/mlruns/...` when that path does not exist (moved registry or Docker mount), so the demo
+  detectors load in the container. Test: `test_registry_still_loads_after_moving_the_folder`.
+- `scripts/check_service.py` checks a running service (registers `service-check`: use a test registry).
+
 ## Next steps
-1. Done: CI, input monitoring, FastAPI service. Next: Docker image (service only, no torch; built and
-   health-checked in CI since Docker is not installed locally; registry mounted, `FLOWML_REGISTRY`).
+1. Done: CI, input monitoring, FastAPI service, Docker image (checked in CI only; Docker is not installed
+   locally, so the image has never been run on this PC).
 2. Later: add participants 36, 43 and 44 from their EEGLAB files.

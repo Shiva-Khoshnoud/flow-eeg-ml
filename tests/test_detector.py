@@ -80,6 +80,23 @@ def test_save_and_load_through_mlflow_registry(tmp_path):
     assert np.allclose(np.asarray(pyfunc.predict(new[FEATURES]))[:, 1], detect(det, new)["p_flow"])
 
 
+def test_registry_still_loads_after_moving_the_folder(tmp_path):
+    """MLflow stores absolute paths; a moved registry (or one mounted into Docker) must still load."""
+    import shutil
+    from flowml.tracking import track_run
+    det = calibrate(fake_windows(), "sub-96")
+    old = tmp_path / "old"
+    with track_run("flow-detector", "sub-96", root=old) as run:
+        save_detector(det, run)
+    new_root = tmp_path / "moved" / "registry"
+    shutil.copytree(old, new_root)
+    shutil.rmtree(old / "mlruns")                       # the model files are no longer where MLflow says
+    loaded = load_detector("sub-96", root=new_root)
+    windows = fake_windows(seed=5)
+    assert np.allclose(detect(loaded, windows)["p_flow"], detect(det, windows)["p_flow"])
+    assert loaded.version == 1 and loaded.n_windows == det.n_windows
+
+
 def test_extract_features_from_signals():
     import neurokit2 as nk
     from flowml.spectral import REGIONS

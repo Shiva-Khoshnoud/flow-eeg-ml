@@ -222,7 +222,7 @@ def load_detector(person, version="latest", root=None):
         mv = max(versions, key=lambda v: int(v.version))
     else:
         mv = client.get_model_version(name, str(version))
-    model = mlflow.sklearn.load_model(f"models:/{name}/{mv.version}")
+    model = mlflow.sklearn.load_model(_model_files(client, mv, root or PROJECT_ROOT))
     data = client.get_run(mv.run_id).data
     quality = {k: (int(v) if k == "cv_folds" else v) for k, v in data.metrics.items() if k.startswith("cv_")}
     n_windows = {k.removeprefix("n_windows_"): int(v) for k, v in data.params.items() if k.startswith("n_windows_")}
@@ -231,6 +231,26 @@ def load_detector(person, version="latest", root=None):
                    warnings=warnings)
     det.version = int(mv.version)
     return det
+
+
+def _model_files(client, mv, root):
+    """Where a registered version's model files are. MLflow stores the absolute path of the folder at
+    registration time (e.g. D:/.../mlruns/...); if that path does not exist here (registry moved, or
+    mounted into a Docker container as /registry), the same files are looked up under <root>/mlruns."""
+    from pathlib import Path
+    from urllib.parse import unquote, urlparse
+    from urllib.request import url2pathname
+    from flowml.tracking import ARTIFACT_DIR
+    location = client.get_logged_model(mv.source.removeprefix("models:/")).artifact_location
+    parsed = urlparse(location)
+    if parsed.scheme != "file" or Path(url2pathname(parsed.path)).exists():
+        return location                                  # found where it was registered (or not a folder)
+    parts = unquote(parsed.path).split("/")
+    if ARTIFACT_DIR not in parts:
+        return location
+    last = len(parts) - 1 - parts[::-1].index(ARTIFACT_DIR)          # the last 'mlruns' in the path
+    moved = Path(root, *parts[last:])
+    return moved.resolve().as_uri() if moved.exists() else location
 
 
 def resolve_version(person, version="latest", root=None):

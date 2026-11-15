@@ -1,0 +1,11 @@
+# Only the Dockerfile's inputs go to the image build: never data, registries or personal files.
+*
+!Dockerfile
+!requirements-service.txt
+!requirements-lock.txt
+!pyproject.toml
+!configs/
+!src/
+**/__pycache__
+**/*.pyc
+**/*.egg-info

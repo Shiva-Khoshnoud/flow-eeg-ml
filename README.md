@@ -6,8 +6,8 @@ Detecting the flow state from EEG, heart and breathing signals recorded during v
 Built on the data of Khoshnoud, Alvarez Igarzábal & Wittmann (2026), *Brain Topography* 39:93.
 
 **Status (15 Nov 2026):** analysis complete for 40 participants; per-person detector with a
-command-line tool (`flowml`) and a local web service; tests run automatically on GitHub (CI); Docker
-image not yet built. See [MODEL_CARD.md](MODEL_CARD.md) for intended use and limitations.
+command-line tool (`flowml`) and a local web service; tests run automatically on GitHub (CI), which
+also builds and checks a Docker image of the web service. See [MODEL_CARD.md](MODEL_CARD.md) for intended use and limitations.
 
 ## Summary
 
@@ -332,6 +332,28 @@ the request carries no answers. `--role` (calibration / test, the column written
 Checked on participant 1's held-out minute: the service's probabilities equal the demo's (difference
 below 1e-15) with the same labels; the same holds for `flowml run`'s `windows.csv` sent through
 `flowml to-json` (difference at most 2e-6).
+
+### Docker image (web service)
+
+The `Dockerfile` packages the web service with Python 3.11 and only the packages it needs
+(`requirements-service.txt`, exact versions from `requirements-lock.txt`; no PyTorch). The image contains
+no data and no detectors (`.dockerignore` admits only `src/`, `configs/` and the package lists); the
+registry folder (`mlflow.db` + `mlruns/`) is mounted at `/registry`:
+
+```
+docker build -t flowml-service .
+docker run --rm -p 127.0.0.1:8000:8000 -v D:\EUProjectIGPP\flow-eeg-ml:/registry flowml-service
+```
+
+Then `http://127.0.0.1:8000/docs` as above. `-p 127.0.0.1:8000:8000` keeps the service reachable from
+this computer only; detectors calibrated through the container are saved in the mounted folder.
+MLflow stores the absolute path of each model's files; when that path does not exist (a registry
+moved, or mounted into the container), `load_detector` finds the same files under the registry
+folder's `mlruns/`.
+
+The image is built and checked by CI after every push (job `docker`: `/health` from outside, then
+`scripts/check_service.py` inside the container calibrates and detects on synthetic windows). It has
+not been run on a local Docker installation, and it is not published to an image registry.
 
 ### 4. Group-level physiology (each participant's flow vs frustration average)
 

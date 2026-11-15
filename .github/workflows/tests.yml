@@ -28,3 +28,29 @@ jobs:
           pip install -e . --no-deps
       - name: Run the tests
         run: pytest -q
+
+  # Builds the web service's Docker image (Dockerfile) and checks it answers: /health from outside the
+  # container, then scripts/check_service.py inside it (calibrate + detect on synthetic windows, in the
+  # container's own empty registry). The image is not published anywhere.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t flowml-service .
+      - name: Start the service
+        run: docker run -d --name flowml -p 127.0.0.1:8000:8000 flowml-service
+      - name: Health check from outside the container
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8000/health && echo && exit 0
+            sleep 2
+          done
+          docker logs flowml
+          exit 1
+      - name: Calibrate and detect through the service
+        run: docker exec -i flowml python - --url http://127.0.0.1:8000 < scripts/check_service.py
+      - name: Service log
+        if: always()
+        run: docker logs flowml 2>&1 | tail -50

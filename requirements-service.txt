@@ -1,0 +1,18 @@
+# Packages the web service needs (Docker image, see Dockerfile); no PyTorch.
+# Versions come from requirements-lock.txt:
+#   pip install -r requirements-service.txt -c requirements-lock.txt
+fastapi
+uvicorn
+mlflow
+scikit-learn
+skops
+pandas
+numpy
+pyyaml
+# flowml.detector also imports the feature code (EEG spectra and complexity, heart and breathing),
+# although the service only uses the features sent to it
+scipy
+antropy
+fooof
+neurokit2
+mne
