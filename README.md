@@ -197,6 +197,32 @@ Wilcoxon p = 0.81). The thresholds stayed close to 0.5 (0.42–0.62), so the lab
 minute probably come from changes after calibration, which a threshold set on the calibration minutes
 cannot capture.
 
+**Input monitoring** (`src/flowml/monitoring.py`). `detect()` flags windows whose output should be read
+with care; flags never change the probabilities or labels. Signal checks: heart rate outside 40–180 bpm
+or missing, more than 20% of the window's beat intervals rejected, breathing rate outside 4–40 per
+minute or missing, cleaned EEG above 400 µV on the feature channels, missing feature values. Range check:
+a feature more than 5 SD from the person's calibration windows (mean and SD from the detector's own
+standardisation, so older detectors are checked too). Output columns: `flagged`, `signal_flags`,
+`out_of_range`, `n_out_of_range`; a calibration warning is added when calibration windows have signal
+problems. The thresholds are conventions chosen to catch rare extremes, not validated cut-offs.
+
+| On the study data (40 participants) | Windows flagged |
+|---|---|
+| Breathing rate above 40 per minute (all 1,440 windows) | 3.9% (up to 79/min, probably artefact) |
+| Heart rate outside 40–180 bpm | none (42–122 bpm) |
+| More than 20% of beats rejected | 0.1% (1 participant) |
+| EEG above 400 µV | 0.3% (3 participants) |
+| Range check, calibration windows (first two minutes) | 0% |
+| Range check, held-out third minute | 6.0% (19 participants) |
+
+In the demo setting, flagged windows were not classified worse: 65% correct (single window,
+p_flow > 0.5), the same as unflagged windows (46 of 480 held-out windows flagged; range flags 72% vs 64%, Fisher p = 0.43; signal flags,
+mostly breathing rate, 53% vs 65%, p = 0.33). So the flags mark unusual input, not wrong output.
+Most breathing flags (35 of 56 windows) come from two participants (sub-03, sub-10) whose cleaned
+breathing signal is several times weaker and less regular than typical, so their detected breaths and
+breathing features are probably unreliable; `scripts/inspect_breathing.py --subject N` shows a
+participant's whole breathing signal with the detected breaths (on screen only, nothing saved).
+
 ### Command-line tool (`flowml`)
 
 Installed with `pip install -e .` (`src/flowml/cli.py`; also `python -m flowml`). For a person with a

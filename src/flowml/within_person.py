@@ -69,7 +69,9 @@ def physio_window_rows(ecg, rsp, sfreq, spans, win_s=WIN_S, context_s=CONTEXT_S)
     """Heart and breathing features for 10-s windows of one continuous recording.
     spans: list of (window start, lo, hi) in seconds; the 30-s context for breathing-rate variability
     is centred on the window and shifted to stay inside [lo, hi].
-    hr_mean, hr_sd (SD of beat-to-beat heart rate), rmssd, rsp_rate and rsp_amp on the window itself."""
+    hr_mean, hr_sd (SD of beat-to-beat heart rate), rmssd, rsp_rate and rsp_amp on the window itself.
+    Also ecg_rejected_pct: share of the window's beat intervals rejected by clean_rr (a signal-quality
+    value for monitoring, not a model feature; 100 if no beat was found)."""
     _, info = nk.ecg_peaks(nk.ecg_clean(ecg, sampling_rate=sfreq), sampling_rate=sfreq)
     rr, t, ok = clean_rr(np.asarray(info["ECG_R_Peaks"]), sfreq)
     sig, _ = nk.rsp_process(rsp, sampling_rate=sfreq)
@@ -85,7 +87,8 @@ def physio_window_rows(ecg, rsp, sfreq, spans, win_s=WIN_S, context_s=CONTEXT_S)
                      "rmssd": td["rmssd"],
                      "rsp_rate": float(np.nanmean(rate[int(w0 * sfreq):int((w0 + win_s) * sfreq)])),
                      "rsp_amp": float(np.nanmean(amp[int(w0 * sfreq):int((w0 + win_s) * sfreq)])),
-                     "rsp_rate_sd_30s": float(np.nanstd(rate[int(c0 * sfreq):int((c0 + context_s) * sfreq)]))})
+                     "rsp_rate_sd_30s": float(np.nanstd(rate[int(c0 * sfreq):int((c0 + context_s) * sfreq)])),
+                     "ecg_rejected_pct": float(100 * (1 - ok[m].mean())) if m.any() else 100.0})
     return rows
 
 

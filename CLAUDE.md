@@ -7,7 +7,7 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 
 ## Setup
 - Windows, VS Code, Python 3.11 virtual environment `.venv` (CPU only; the GPU is too old for PyTorch).
-- `pip install -r requirements.txt`, `pip install -e .`, then `pytest` (57 tests should pass).
+- `pip install -r requirements.txt`, `pip install -e .`, then `pytest` (62 tests should pass).
 - All settings: `configs/default.yaml`. Library code: `src/flowml/`. One script per step: `scripts/`.
 - Data live in `data/raw/` and `data/processed/` and are never committed (git-ignored).
 - CI (2026-11-05): `.github/workflows/tests.yml` runs `pytest` on ubuntu, Python 3.11, after each push / PR
@@ -37,6 +37,7 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 | Within people, earlier 60-s analysis | `scripts/within_person.py` and the two scripts above with `--blocks-60s` |
 | Calibrate-then-detect demo | `scripts/calibrate_detect_demo.py` (registers 10 detectors in MLflow) |
 | Command-line tool | `flowml run` (whole workflow); single steps `preprocess / features / calibrate / detect / info` (`src/flowml/cli.py`, see README) |
+| Breathing-signal viewer | `scripts/inspect_breathing.py --subject N` (MNE browser; breaths as in the study; sub-03/sub-10 weak belt signal, most >40/min flags) |
 | Synthetic test recording | `scripts/make_synthetic_recording.py` (`src/flowml/synthetic.py`; built-in flow difference, `--hr-diff 0 --theta-uv 0` = none) |
 
 `--reuse` reuses saved features (fast); without it, features are rebuilt from the recordings.
@@ -89,6 +90,12 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
   `--online-reference` (default Fz), `--qc`. sub-01 output equals the study file (max diff 3e-6 µV).
   Four known MNE notices are filtered in the CLI (montage 'standard_1020' is deprecated, removed in
   MNE 1.14 -> config needs a change before upgrading MNE; ICLabel 1-100 Hz note).
+- Monitoring (2026-11-06, `src/flowml/monitoring.py`): flags only, never changes p_flow / labels.
+  HR 40-180 bpm, >20% beats rejected (`ecg_rejected_pct`), breathing 4-40/min, EEG > 400 µV on feature
+  channels (`eeg_max_abs_uv`; user chose 400, preprocessing is rigorous), missing values, |z| > 5 vs the
+  detector's own StandardScaler. Columns from `extract_features` / `physio_window_rows` (not features).
+  Study data: flagged held-out windows not less accurate (65% vs 65%) -> README says flags mark unusual
+  input, not wrong output.
 - CLI `run` (2026-11-03, the main use): raw recording + `--flow START END` + `--frustration START END`
   (>= 240 s each, first 240 s used) -> clean whole recording -> study blocks 0-60/90-150/180-240 s
   (`extract_features(blocks=)`, 30-s context inside the block) -> calibrate on blocks 1-2, detect on
@@ -103,6 +110,6 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
   different, held-out p_flow within 0.06, same labels.
 
 ## Next steps
-1. Done: CI. Next, one step at a time (plan agreed 2026-11-05): input monitoring (signal quality,
-   feature ranges; flags only) -> FastAPI service on feature windows -> Docker image (no torch; built in CI).
+1. Done: CI, input monitoring. Next, one step at a time (plan agreed 2026-11-05): FastAPI service on
+   feature windows -> Docker image (no torch; built in CI).
 2. Later: add participants 36, 43 and 44 from their EEGLAB files.

@@ -66,6 +66,9 @@ uncorrected).
   so slow drifts over the session can mimic state effects.
 - 40 participants, one session each, segments chosen as clear examples of each state.
 - Frontal EEG features can carry eye and muscle activity.
+- Input monitoring flags implausible signals and windows far outside the calibration data, but the
+  flags did not identify less accurate windows on the study data (README, detector section); an
+  unflagged output is not a guarantee.
 
 ## Data protection
 

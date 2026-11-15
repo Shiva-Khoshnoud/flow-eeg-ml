@@ -217,7 +217,21 @@ def cmd_detect(args):
     write_table(out, args.out)
     share = (out["label"] == "flow").mean()
     print(f"{len(out)} windows -> {args.out}; labelled flow: {share:.0%} (smoothed p_flow > 0.5)")
+    _print_flags(out, w)
     return 0
+
+
+def _print_flags(result, windows, indent=""):
+    """One line on the monitoring flags (flowml.monitoring); returns the counts."""
+    from flowml.monitoring import flag_summary, missing_quality_columns
+    s = flag_summary(result)
+    print(f"{indent}flagged: {s['flagged']} of {s['windows']} windows (outside the calibration range "
+          f"{s['out_of_calibration_range']}, signal problems {s['signal_problems']}); see columns "
+          "out_of_range and signal_flags")
+    skipped = missing_quality_columns(windows)
+    if skipped:
+        print(f"{indent}note: no {', '.join(skipped)} column in the table, so those checks were skipped")
+    return s
 
 
 # ---------------------------------------------------------------- run (the whole workflow)
@@ -298,6 +312,7 @@ def cmd_run(args):
           f"(mean p_flow {p_f.mean():.2f} vs {p_r.mean():.2f}); window AUC {held['window_auc']:.2f}; "
           f"correct labels: flow {held['label_acc_flow']:.0%}, frustration {held['label_acc_frustration']:.0%}")
     print("    (one held-out minute per state: a single comparison, not a significance test)")
+    flags = _print_flags(pd.concat(res.values()), w, indent="    ")
 
     version = None
     if not args.no_register:
@@ -315,7 +330,7 @@ def cmd_run(args):
                "flow_s": [fa, fa + SEGMENT_S], "frustration_s": [ra, ra + SEGMENT_S],
                "blocks_s": SEGMENT_BLOCKS, "calibration_blocks": list(CAL_BLOCKS), "test_block": TEST_BLOCK,
                "preprocess": qc, "n_windows": det.n_windows, "quality_check": q, "warnings": det.warnings,
-               "heldout": held, "registered_version": version}
+               "heldout": held, "heldout_flags": flags, "registered_version": version}
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2, default=str))
     print(f"results -> {out_dir} (windows.csv, detection.csv, summary.json, cleaned EEG)")
     return 0

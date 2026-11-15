@@ -18,10 +18,13 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from flowml.spectral import feature_names, window_features
+from flowml.monitoring import monitor, signal_flags
+from flowml.spectral import REGIONS, feature_names, window_features
 from flowml.within_person import CONTEXT_S, WIN_PHYSIO, WIN_S, physio_window_rows
 
 FEATURES = WIN_PHYSIO + [c for c in feature_names() if not c.endswith("_temporal")]
+# EEG channels behind the features (temporal sites excluded); used for the amplitude check
+FEATURE_CHANNELS = [c for r, chs in REGIONS.items() if r != "temporal" for c in chs]
 STATES = ("flow", "frustration")
 MIN_WINDOWS_PER_STATE = 12      # 2 minutes of 10-s windows per state
 SMOOTH_WINDOWS = 6              # smoothed probability = mean of the last 6 windows (60 s)
@@ -57,12 +60,15 @@ def extract_features(eeg, ch_names, eeg_sfreq, ecg, rsp, phys_sfreq, win_s=WIN_S
     if len(spans) == 0:
         raise ValueError(f"recording shorter than one {win_s}-s window")
     physio = physio_window_rows(ecg, rsp, phys_sfreq, spans, win_s, context_s)
+    amp_idx = [i for i, c in enumerate(ch_names) if c in FEATURE_CHANNELS]
     rows = []
     for (s, _, _), k, p in zip(spans, ids, physio):
         i0 = int(round(s * eeg_sfreq))
-        eegf = window_features(eeg[:, i0:i0 + int(win_s * eeg_sfreq)], ch_names, eeg_sfreq)
+        x = eeg[:, i0:i0 + int(win_s * eeg_sfreq)]
+        eegf = window_features(x, ch_names, eeg_sfreq)
         rows.append({"t_start_s": float(s), **({} if k is None else {"block": k}),
-                     **p, **{k_: eegf[k_] for k_ in FEATURES if k_ in eegf}})
+                     **p, **{k_: eegf[k_] for k_ in FEATURES if k_ in eegf},
+                     "eeg_max_abs_uv": float(np.abs(x[amp_idx]).max() * 1e6)})   # monitoring, not a feature
     return pd.DataFrame(rows)
 
 
@@ -125,6 +131,10 @@ def calibrate(windows, person):
     """Fit one person's detector on labelled windows (columns: the 32 FEATURES and state = 'flow' or
     'frustration'; optional 'block' for the quality check). Returns a Detector."""
     counts, warnings = _check(windows)
+    n_sig = int((signal_flags(windows, FEATURES) != "").sum())
+    if n_sig:
+        warnings.append(f"{n_sig} of {len(windows)} calibration windows have signal problems "
+                        "(implausible heart rate, rejected beats, breathing rate or EEG amplitude)")
     model = _new_model().fit(windows[FEATURES], windows["state"] == "flow")
     return Detector(model=model, person=str(person), n_windows=counts, quality=_quality(windows),
                     warnings=warnings)
@@ -150,7 +160,8 @@ class Detector:
 def detect(detector, windows, smooth=SMOOTH_WINDOWS):
     """New windows of one continuous recording, in time order -> per window:
     p_flow (this 10-s window), p_flow_smooth (mean of the last `smooth` windows, fewer at the start)
-    and label ('flow' if p_flow_smooth > 0.5, else 'frustration')."""
+    and label ('flow' if p_flow_smooth > 0.5, else 'frustration'), plus the monitoring flags
+    (flowml.monitoring: n_out_of_range, out_of_range, signal_flags, flagged), which change nothing else."""
     missing = [c for c in FEATURES if c not in windows.columns]
     if missing:
         raise ValueError(f"missing columns: {', '.join(missing)}")
@@ -159,7 +170,7 @@ def detect(detector, windows, smooth=SMOOTH_WINDOWS):
     out["p_flow"] = model.predict_proba(windows[FEATURES])[:, 1]
     out["p_flow_smooth"] = out["p_flow"].rolling(smooth, min_periods=1).mean()
     out["label"] = np.where(out["p_flow_smooth"] > 0.5, "flow", "frustration")
-    return out
+    return pd.concat([out, monitor(model, windows, FEATURES)], axis=1)
 
 
 # ---------------------------------------------------------------- MLflow model registry

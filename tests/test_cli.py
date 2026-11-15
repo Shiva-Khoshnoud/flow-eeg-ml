@@ -134,7 +134,10 @@ def test_run_whole_workflow(tmp_path, capsys):
     assert (w.role == "test").sum() == 12 and set(w.block[w.role == "test"]) == {2}
     det = pd.read_csv(out / "detection.csv")
     assert len(det) == 12 and set(det.role) == {"test"} and {"p_flow", "p_flow_smooth", "label"} <= set(det.columns)
+    assert {"flagged", "signal_flags", "out_of_range", "n_out_of_range"} <= set(det.columns)
+    assert {"ecg_rejected_pct", "eeg_max_abs_uv"} <= set(w.columns)
     s = json.loads((out / "summary.json").read_text())
+    assert s["heldout_flags"]["windows"] == 12
     assert s["n_windows"] == {"flow": 12, "frustration": 12} and s["registered_version"] == 1
     assert {"paired_acc", "window_auc", "label_acc_smooth"} <= set(s["heldout"])
     assert (out / "sub-97_clean_raw.fif").exists()
