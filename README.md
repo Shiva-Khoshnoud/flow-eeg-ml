@@ -220,8 +220,8 @@ p_flow > 0.5), the same as unflagged windows (46 of 480 held-out windows flagged
 mostly breathing rate, 53% vs 65%, p = 0.33). So the flags mark unusual input, not wrong output.
 Most breathing flags (35 of 56 windows) come from two participants (sub-03, sub-10) whose cleaned
 breathing signal is several times weaker and less regular than typical, so their detected breaths and
-breathing features are probably unreliable; `scripts/inspect_breathing.py --subject N` shows a
-participant's whole breathing signal with the detected breaths (on screen only, nothing saved).
+breathing features are probably unreliable (checked by viewing their whole breathing signals with the
+detected breaths).
 
 ### Command-line tool (`flowml`)
 

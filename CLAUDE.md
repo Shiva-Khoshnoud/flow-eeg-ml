@@ -37,7 +37,6 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 | Within people, earlier 60-s analysis | `scripts/within_person.py` and the two scripts above with `--blocks-60s` |
 | Calibrate-then-detect demo | `scripts/calibrate_detect_demo.py` (registers 10 detectors in MLflow) |
 | Command-line tool | `flowml run` (whole workflow); single steps `preprocess / features / calibrate / detect / info` (`src/flowml/cli.py`, see README) |
-| Breathing-signal viewer | `scripts/inspect_breathing.py --subject N` (MNE browser; breaths as in the study; sub-03/sub-10 weak belt signal, most >40/min flags) |
 | Synthetic test recording | `scripts/make_synthetic_recording.py` (`src/flowml/synthetic.py`; built-in flow difference, `--hr-diff 0 --theta-uv 0` = none) |
 
 `--reuse` reuses saved features (fast); without it, features are rebuilt from the recordings.
@@ -95,7 +94,10 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
   channels (`eeg_max_abs_uv`; user chose 400, preprocessing is rigorous), missing values, |z| > 5 vs the
   detector's own StandardScaler. Columns from `extract_features` / `physio_window_rows` (not features).
   Study data: flagged held-out windows not less accurate (65% vs 65%) -> README says flags mark unusual
-  input, not wrong output.
+  input, not wrong output. Breathing limit stays 40/min (user, 2026-11-15): most >40 flags are sub-03 and
+  sub-10 (weak, irregular belt signal).
+- Not every script goes into git: personal check scripts (e.g. `scripts/inspect_breathing.py`) stay local,
+  listed in `.git/info/exclude`. Ask the user before adding a new script to a commit.
 - CLI `run` (2026-11-03, the main use): raw recording + `--flow START END` + `--frustration START END`
   (>= 240 s each, first 240 s used) -> clean whole recording -> study blocks 0-60/90-150/180-240 s
   (`extract_features(blocks=)`, 30-s context inside the block) -> calibrate on blocks 1-2, detect on
