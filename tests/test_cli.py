@@ -182,3 +182,62 @@ def test_features_from_recordings(tmp_path, capsys):
     assert main(["features", "--eeg", str(tmp_path / "clean_raw.fif"), "--physio", str(tmp_path / "physio_raw.fif"),
                  "--rsp-channel", "RESP", "--out", str(out)]) == 2
     assert "not in" in capsys.readouterr().err
+
+
+def test_to_json_selects_windows_and_matches_flowml_detect(tmp_path, tables, capsys, monkeypatch):
+    import json
+    from fastapi.testclient import TestClient
+    import flowml.service as service
+    root = str(tmp_path)
+    assert main(["calibrate", "--person", "sub-97", "--windows", str(tables["flow"]), str(tables["frustration"]),
+                 "--root", root]) == 0
+    run_table = pd.concat([windows("flow", seed=5), windows("frustration", seed=6, t0=600)], ignore_index=True)
+    run_table.insert(3, "role", np.where(run_table["block"] == 1, "test", "calibration"))   # as in flowml run
+    run_table["ecg_rejected_pct"] = 0.0
+    run_table.loc[0, "faa"] = np.nan
+    run_path = tmp_path / "windows.csv"
+    run_table.to_csv(run_path, index=False)
+
+    out = tmp_path / "detect_flow.json"
+    assert main(["to-json", "--windows", str(run_path), "--for", "detect", "--role", "test", "--state", "flow",
+                 "--out", str(out)]) == 0
+    assert "6 windows (6 flow) for /detect" in capsys.readouterr().out
+    body = json.loads(out.read_text())
+    assert len(body["windows"]) == 6
+    assert not {"state", "block", "role"} & set(body["windows"][0])                # no answers in the request
+    assert {"t_start_s", "ecg_rejected_pct", *FEATURES} <= set(body["windows"][0])
+
+    cal = tmp_path / "cal.json"
+    assert main(["to-json", "--windows", str(run_path), "--for", "calibrate", "--role", "calibration",
+                 "--out", str(cal)]) == 0
+    cal_rows = json.loads(cal.read_text())["windows"]
+    assert len(cal_rows) == 12 and cal_rows[0]["faa"] is None and {"state", "block"} <= set(cal_rows[0])
+
+    # the service gives the same numbers as flowml detect on the same windows
+    sel = run_table[(run_table.role == "test") & (run_table.state == "flow")].drop(columns=["state", "role"])
+    sel.to_csv(tmp_path / "sel.csv", index=False)
+    assert main(["detect", "--person", "sub-97", "--windows", str(tmp_path / "sel.csv"),
+                 "--out", str(tmp_path / "det.csv"), "--root", root]) == 0
+    direct = pd.read_csv(tmp_path / "det.csv")
+    service._cache.clear()
+    monkeypatch.setenv("FLOWML_REGISTRY", root)
+    r = TestClient(service.app).post("/detectors/sub-97/detect", json=body)
+    assert r.status_code == 200, r.text
+    res = pd.DataFrame(r.json()["results"])
+    assert np.allclose(res.p_flow, direct.p_flow) and list(res.label) == list(direct.label)
+
+
+def test_to_json_input_errors(tmp_path, tables, capsys):
+    out = str(tmp_path / "x.json")
+    assert main(["to-json", "--windows", str(tables["flow"]), "--for", "detect", "--role", "test", "--out", out]) == 2
+    assert "no 'role' column" in capsys.readouterr().err
+    assert main(["to-json", "--windows", str(tables["flow"]), "--for", "detect", "--state", "frustration",
+                 "--out", out]) == 2
+    assert "no windows left" in capsys.readouterr().err
+    nostate = tmp_path / "nostate.csv"
+    pd.read_csv(tables["flow"]).drop(columns="state").to_csv(nostate, index=False)
+    assert main(["to-json", "--windows", str(nostate), "--for", "calibrate", "--out", out]) == 2
+    assert "needs a 'state' column" in capsys.readouterr().err
+    pd.DataFrame({"hr_mean": [70.0]}).to_csv(tmp_path / "few.csv", index=False)
+    assert main(["to-json", "--windows", str(tmp_path / "few.csv"), "--for", "detect", "--out", out]) == 2
+    assert "lacks 31 feature column(s)" in capsys.readouterr().err

@@ -7,7 +7,7 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 
 ## Setup
 - Windows, VS Code, Python 3.11 virtual environment `.venv` (CPU only; the GPU is too old for PyTorch).
-- `pip install -r requirements.txt`, `pip install -e .`, then `pytest` (66 tests should pass).
+- `pip install -r requirements.txt`, `pip install -e .`, then `pytest` (68 tests should pass).
 - All settings: `configs/default.yaml`. Library code: `src/flowml/`. One script per step: `scripts/`.
 - Data live in `data/raw/` and `data/processed/` and are never committed (git-ignored).
 - CI (2026-11-05): `.github/workflows/tests.yml` runs `pytest` on ubuntu, Python 3.11, after each push / PR
@@ -36,7 +36,7 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 | Within people, main (10-s windows) | `scripts/within_person_10s.py`, `scripts/within_person_shap.py`, `scripts/within_person_sign_stability.py` |
 | Within people, earlier 60-s analysis | `scripts/within_person.py` and the two scripts above with `--blocks-60s` |
 | Calibrate-then-detect demo | `scripts/calibrate_detect_demo.py` (registers 10 detectors in MLflow) |
-| Command-line tool | `flowml run` (whole workflow); single steps `preprocess / features / calibrate / detect / info` (`src/flowml/cli.py`, see README) |
+| Command-line tool | `flowml run` (whole workflow); single steps `preprocess / features / calibrate / detect / info`, `to-json` (window table -> service request) (`src/flowml/cli.py`, see README) |
 | Web service | `uvicorn flowml.service:app --port 8000`, then http://127.0.0.1:8000/docs (`src/flowml/service.py`) |
 | Synthetic test recording | `scripts/make_synthetic_recording.py` (`src/flowml/synthetic.py`; built-in flow difference, `--hr-diff 0 --theta-uv 0` = none) |
 
@@ -114,7 +114,8 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 
 ## Web service (`src/flowml/service.py`, 2026-11-15)
 - FastAPI: `/health`, `/detectors/{person}`, `/detectors/{person}/detect` (`?version=`),
-  `/detectors/{person}/calibrate` (tag `source=service`). Feature windows only (no recordings).
+  `/detectors/{person}/calibrate` (tag `source=service`). Feature windows only (no recordings); `flowml to-json` makes the request body
+  from a window table (`--for calibrate` keeps state/block, `--for detect` drops state/block/role; `--role`, `--state`).
 - User-approved choices: smoothing per request only; local only (127.0.0.1, no login); registry folder
   `FLOWML_REGISTRY` (default project); detectors cached by (registry, person, version number).
 - Shared with the CLI: `detector.detector_versions` (flowml info), `detector.resolve_version`,

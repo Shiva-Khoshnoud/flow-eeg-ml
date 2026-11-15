@@ -318,8 +318,20 @@ Request body: `{"windows": [{"t_start_s": 600, "hr_mean": 74.1, ..., "eeg_max_ab
   `null`.
 - Local use only: uvicorn listens on 127.0.0.1 by default and there is no login.
 
+`flowml to-json` turns a window table into such a request body, e.g. to paste into the `/docs` form:
+
+```
+flowml to-json --windows results/sub-41/windows.csv --for calibrate --role calibration --out calibrate.json
+flowml to-json --windows results/sub-41/windows.csv --for detect --role test --state flow --out detect_flow.json
+```
+
+`--for calibrate` keeps `state` (and `block`); `--for detect` leaves out `state`, `block` and `role`, so
+the request carries no answers. `--role` (calibration / test, the column written by `flowml run`) and
+`--state` select windows. The 32 features, `t_start_s` and the two signal-quality columns are kept.
+
 Checked on participant 1's held-out minute: the service's probabilities equal the demo's (difference
-below 1e-15) with the same labels.
+below 1e-15) with the same labels; the same holds for `flowml run`'s `windows.csv` sent through
+`flowml to-json` (difference at most 2e-6).
 
 ### 4. Group-level physiology (each participant's flow vs frustration average)
 

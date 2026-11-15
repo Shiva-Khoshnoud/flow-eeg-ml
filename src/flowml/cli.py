@@ -27,6 +27,9 @@ calibrate  window tables with a state column (flow / frustration; at least 2 min
            registered in the MLflow model registry as flow-detector-<person> (tag source = cli).
 detect     window table -> p_flow, p_flow_smooth (last 60 s) and label per window, in time order.
 info       registered versions of a person's detector with their calibration information.
+to-json    window table -> request body for the web service (src/flowml/service.py), e.g. to paste
+           into http://127.0.0.1:8000/docs:
+           flowml to-json --windows windows.csv --for detect --role test --state flow --out detect_flow.json
 
 Expected input problems print one line and exit with code 2. Tables: .csv, or .parquet by extension.
 """
@@ -365,6 +368,47 @@ def cmd_info(args):
     return 0
 
 
+# ---------------------------------------------------------------- to-json
+def cmd_to_json(args):
+    """Window table -> JSON request body for the web service ({"windows": [...]}, NaN as null)."""
+    import json
+    import numpy as np
+    from flowml.detector import FEATURES
+    from flowml.monitoring import QUALITY_COLUMNS
+    from flowml.service import MAX_WINDOWS
+    w = read_table(args.windows)
+    for col, value in (("role", args.role), ("state", args.state)):
+        if value is None:
+            continue
+        if col not in w.columns:
+            raise InputError(f"--{col} {value}: the table has no '{col}' column")
+        w = w[w[col] == value]
+    missing = [c for c in FEATURES if c not in w.columns]
+    if missing:
+        raise InputError(f"{args.windows} lacks {len(missing)} feature column(s), e.g. {', '.join(missing[:5])}")
+    if w.empty:
+        raise InputError("no windows left after the --role / --state selection")
+    if args.purpose == "calibrate" and "state" not in w.columns:
+        raise InputError("--for calibrate needs a 'state' column (flow / frustration)")
+    keep = ["t_start_s"] if "t_start_s" in w.columns else []
+    if args.purpose == "calibrate":
+        keep += ["state"] + (["block"] if "block" in w.columns else [])    # block: calibration quality check
+    keep += FEATURES + [c for c in QUALITY_COLUMNS if c in w.columns]      # quality columns: monitoring flags
+    rows = [{k: (None if isinstance(v, float) and np.isnan(v) else v) for k, v in r.items()}
+            for r in w[keep].astype(object).to_dict(orient="records")]
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"windows": rows}, indent=1))
+    counts = w["state"].value_counts().to_dict() if "state" in w.columns else {}
+    detail = ", ".join(f"{n} {s}" for s, n in sorted(counts.items()))
+    print(f"{len(rows)} windows{f' ({detail})' if detail else ''} for /{args.purpose} -> {out}")
+    if args.purpose == "detect" and counts:
+        print("  state, block and role left out: the request carries no answers")
+    if len(rows) > MAX_WINDOWS:
+        print(f"  note: the service accepts at most {MAX_WINDOWS} windows per request")
+    return 0
+
+
 # ---------------------------------------------------------------- parser
 def build_parser():
     try:
@@ -435,6 +479,15 @@ def build_parser():
     i = sub.add_parser("info", help="registered versions of a person's detector")
     i.add_argument("--person", required=True)
     i.set_defaults(func=cmd_info)
+
+    j = sub.add_parser("to-json", help="window table -> request body for the web service (paste into /docs)")
+    j.add_argument("--windows", required=True, help="window table (.csv or .parquet), e.g. windows.csv of flowml run")
+    j.add_argument("--for", dest="purpose", required=True, choices=["calibrate", "detect"],
+                   help="calibrate: keeps state (and block); detect: leaves out state, block and role")
+    j.add_argument("--role", choices=["calibration", "test"], help="only these windows (column role of flowml run)")
+    j.add_argument("--state", choices=["flow", "frustration"], help="only this state's windows")
+    j.add_argument("--out", required=True, help="output file (.json)")
+    j.set_defaults(func=cmd_to_json)
 
     for p in (r, c, d, i):
         p.add_argument("--root", type=Path, default=PROJECT_ROOT,
