@@ -21,3 +21,6 @@ neurokit2
 antropy
 fooof==1.1.1   # stable predecessor of specparam (2.0 is still a release candidate)
 mlflow            # experiment tracking (runs stored in mlflow.db + mlruns/)
+fastapi           # web service (src/flowml/service.py)
+uvicorn           # runs the web service
+httpx2            # needed by FastAPI's test client (tests/test_service.py)

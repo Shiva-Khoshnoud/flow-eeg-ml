@@ -7,7 +7,7 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 
 ## Setup
 - Windows, VS Code, Python 3.11 virtual environment `.venv` (CPU only; the GPU is too old for PyTorch).
-- `pip install -r requirements.txt`, `pip install -e .`, then `pytest` (62 tests should pass).
+- `pip install -r requirements.txt`, `pip install -e .`, then `pytest` (66 tests should pass).
 - All settings: `configs/default.yaml`. Library code: `src/flowml/`. One script per step: `scripts/`.
 - Data live in `data/raw/` and `data/processed/` and are never committed (git-ignored).
 - CI (2026-11-05): `.github/workflows/tests.yml` runs `pytest` on ubuntu, Python 3.11, after each push / PR
@@ -37,6 +37,7 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 | Within people, earlier 60-s analysis | `scripts/within_person.py` and the two scripts above with `--blocks-60s` |
 | Calibrate-then-detect demo | `scripts/calibrate_detect_demo.py` (registers 10 detectors in MLflow) |
 | Command-line tool | `flowml run` (whole workflow); single steps `preprocess / features / calibrate / detect / info` (`src/flowml/cli.py`, see README) |
+| Web service | `uvicorn flowml.service:app --port 8000`, then http://127.0.0.1:8000/docs (`src/flowml/service.py`) |
 | Synthetic test recording | `scripts/make_synthetic_recording.py` (`src/flowml/synthetic.py`; built-in flow difference, `--hr-diff 0 --theta-uv 0` = none) |
 
 `--reuse` reuses saved features (fast); without it, features are rebuilt from the recordings.
@@ -111,7 +112,18 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
   somewhat optimistic. Checked on sub-01 vs study tables: EEG/heart identical, breathing slightly
   different, held-out p_flow within 0.06, same labels.
 
+## Web service (`src/flowml/service.py`, 2026-11-15)
+- FastAPI: `/health`, `/detectors/{person}`, `/detectors/{person}/detect` (`?version=`),
+  `/detectors/{person}/calibrate` (tag `source=service`). Feature windows only (no recordings).
+- User-approved choices: smoothing per request only; local only (127.0.0.1, no login); registry folder
+  `FLOWML_REGISTRY` (default project); detectors cached by (registry, person, version number).
+- Shared with the CLI: `detector.detector_versions` (flowml info), `detector.resolve_version`,
+  `load_detector` sets `det.version`. Person id must match `[A-Za-z0-9_-]{1,64}`; max 10,000 windows.
+- Test client needs `httpx2` (Starlette 1.10 deprecates `httpx`); in requirements and the lock file.
+- Main `mlflow.db` holds the demo run + 10 demo detectors (sub-01 ... sub-11, `purpose=demo`, run
+  2026-11-15); `flowml run` tests went to `data/processed/cli_test/` (separate registry).
+
 ## Next steps
-1. Done: CI, input monitoring. Next, one step at a time (plan agreed 2026-11-05): FastAPI service on
-   feature windows -> Docker image (no torch; built in CI).
+1. Done: CI, input monitoring, FastAPI service. Next: Docker image (service only, no torch; built and
+   health-checked in CI since Docker is not installed locally; registry mounted, `FLOWML_REGISTRY`).
 2. Later: add participants 36, 43 and 44 from their EEGLAB files.

@@ -347,26 +347,21 @@ def _load(person, version, root):
 
 # ---------------------------------------------------------------- info
 def cmd_info(args):
-    from mlflow import MlflowClient
-    from flowml.detector import model_name
-    from flowml.tracking import tracking_uri
-    client = MlflowClient(tracking_uri(args.root))
+    from flowml.detector import detector_versions, model_name
     name = model_name(args.person)
-    versions = sorted(client.search_model_versions(f"name='{name}'"), key=lambda v: int(v.version))
+    versions = detector_versions(args.person, args.root)
     if not versions:
         raise InputError(f"no detector registered as {name} in {args.root}")
     print(f"{name}: {len(versions)} version(s)")
     for v in versions:
-        run = client.get_run(v.run_id).data
-        m, p = run.metrics, run.params
-        created = pd.Timestamp(v.creation_timestamp, unit="ms").strftime("%Y-%m-%d %H:%M")
-        tags = ", ".join(f"{k}={val}" for k, val in sorted(v.tags.items())) or "none"
-        quality = (f"paired accuracy {m['cv_paired_acc']:.2f}, window AUC {m['cv_window_auc']:.2f}"
-                   if "cv_paired_acc" in m else "none")
-        print(f"  version {v.version}  {created}  windows flow {p.get('n_windows_flow', '?')} / frustration "
-              f"{p.get('n_windows_frustration', '?')}  quality: {quality}  tags: {tags}")
-        if "calibration_warnings" in run.tags:
-            print(f"    warnings: {run.tags['calibration_warnings']}")
+        tags = ", ".join(f"{k}={val}" for k, val in v["tags"].items()) or "none"
+        q = v["quality"]
+        quality = f"paired accuracy {q['cv_paired_acc']:.2f}, window AUC {q['cv_window_auc']:.2f}" if q else "none"
+        nw = v["n_windows"]
+        print(f"  version {v['version']}  {v['created']}  windows flow {nw.get('flow', '?')} / frustration "
+              f"{nw.get('frustration', '?')}  quality: {quality}  tags: {tags}")
+        if v["warnings"]:
+            print(f"    warnings: {'; '.join(v['warnings'])}")
     return 0
 
 

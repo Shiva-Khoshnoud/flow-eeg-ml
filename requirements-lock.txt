@@ -1,4 +1,4 @@
-# Exact package versions of the working environment (pip freeze, 2026-11-05), used by CI.
+# Exact package versions of the working environment (pip freeze, 2026-11-15), used by CI.
 # Install: pip install -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cpu
 # Left out: flowml itself (pip install -e .) and pywin32 (Windows only). torch is the CPU build.
 aiohappyeyeballs==2.7.1
@@ -48,6 +48,8 @@ graphene==3.4.3
 graphql-core==3.2.13
 graphql-relay==3.2.0
 h11==0.16.0
+httpcore2==2.16.0
+httpx2==2.16.0
 huey==3.5.3
 idna==3.20
 importlib_metadata==9.1.0
@@ -144,6 +146,7 @@ torch==2.14.1+cpu
 tornado==6.5.10
 tqdm==4.70.1
 traitlets==5.16.1
+truststore==0.10.5
 typing-inspection==0.4.4
 typing_extensions==4.16.0
 tzdata==2026.5

@@ -227,5 +227,48 @@ def load_detector(person, version="latest", root=None):
     quality = {k: (int(v) if k == "cv_folds" else v) for k, v in data.metrics.items() if k.startswith("cv_")}
     n_windows = {k.removeprefix("n_windows_"): int(v) for k, v in data.params.items() if k.startswith("n_windows_")}
     warnings = data.tags["calibration_warnings"].split("; ") if "calibration_warnings" in data.tags else []
-    return Detector(model=model, person=str(person), n_windows=n_windows, quality=quality or None,
-                    warnings=warnings)
+    det = Detector(model=model, person=str(person), n_windows=n_windows, quality=quality or None,
+                   warnings=warnings)
+    det.version = int(mv.version)
+    return det
+
+
+def resolve_version(person, version="latest", root=None):
+    """The registered version number that `version` ('latest' or a number) refers to; LookupError if none."""
+    from mlflow import MlflowClient
+    from mlflow.exceptions import MlflowException
+    from flowml.config import PROJECT_ROOT
+    from flowml.tracking import tracking_uri
+    client, name = MlflowClient(tracking_uri(root or PROJECT_ROOT)), model_name(person)
+    if version == "latest":
+        versions = client.search_model_versions(f"name='{name}'")
+        if not versions:
+            raise LookupError(f"no registered detector '{name}'")
+        return max(int(v.version) for v in versions)
+    try:
+        return int(client.get_model_version(name, str(version)).version)
+    except MlflowException:
+        raise LookupError(f"no version {version} of '{name}'") from None
+
+
+def detector_versions(person, root=None):
+    """All registered versions of a person's detector with their calibration information (used by
+    `flowml info` and the web service). Empty list if none is registered."""
+    from mlflow import MlflowClient
+    from flowml.config import PROJECT_ROOT
+    from flowml.tracking import tracking_uri
+    client = MlflowClient(tracking_uri(root or PROJECT_ROOT))
+    out = []
+    for v in sorted(client.search_model_versions(f"name='{model_name(person)}'"), key=lambda v: int(v.version)):
+        run = client.get_run(v.run_id).data
+        m, p = run.metrics, run.params
+        out.append({
+            "version": int(v.version),
+            "created": pd.Timestamp(v.creation_timestamp, unit="ms").strftime("%Y-%m-%d %H:%M"),
+            "tags": dict(sorted(v.tags.items())),
+            "n_windows": {k.removeprefix("n_windows_"): int(val) for k, val in p.items() if k.startswith("n_windows_")},
+            "quality": ({"cv_paired_acc": m["cv_paired_acc"], "cv_window_auc": m["cv_window_auc"]}
+                        if "cv_paired_acc" in m else None),
+            "warnings": run.tags["calibration_warnings"].split("; ") if "calibration_warnings" in run.tags else [],
+        })
+    return out

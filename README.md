@@ -5,8 +5,9 @@
 Detecting the flow state from EEG, heart and breathing signals recorded during video-game play.
 Built on the data of Khoshnoud, Alvarez Igarzábal & Wittmann (2026), *Brain Topography* 39:93.
 
-**Status (5 Nov 2026):** analysis complete for 40 participants; per-person detector with a
-command-line tool (`flowml`); tests run automatically on GitHub (CI); API and Docker not yet built. See [MODEL_CARD.md](MODEL_CARD.md) for intended use and limitations.
+**Status (15 Nov 2026):** analysis complete for 40 participants; per-person detector with a
+command-line tool (`flowml`) and a local web service; tests run automatically on GitHub (CI); Docker
+image not yet built. See [MODEL_CARD.md](MODEL_CARD.md) for intended use and limitations.
 
 ## Summary
 
@@ -288,6 +289,37 @@ study's 30-s gaps, so the quality check is likely somewhat optimistic; `run` use
 Checked on participant 1 against the study tables: EEG and heart features are identical, breathing
 features differ slightly (the study keeps the 30-s breathing context inside each 60-s block), and the
 detector's probabilities on the held-out minute differ by at most 0.06 with the same labels.
+
+### Web service
+
+`src/flowml/service.py` (FastAPI) lets other programs use registered detectors: they send 10-s feature
+windows (the 32 features, e.g. from `flowml features`) and get back the same results as `flowml detect`.
+
+```
+uvicorn flowml.service:app --port 8000
+```
+
+Then `http://127.0.0.1:8000/docs` shows every endpoint with a form to try it in the browser.
+
+| Endpoint | Does |
+|---|---|
+| `GET /health` | service running; which registry it uses |
+| `GET /detectors/{person}` | registered versions with calibration information (as `flowml info`) |
+| `POST /detectors/{person}/detect` | windows → `p_flow`, `p_flow_smooth`, `label` and monitoring flags per window; `?version=` picks a version (default latest) |
+| `POST /detectors/{person}/calibrate` | labelled windows (`state`, optional `block`) → new registered detector (tag `source = service`), quality check, warnings |
+
+Request body: `{"windows": [{"t_start_s": 600, "hr_mean": 74.1, ..., "eeg_max_abs_uv": 52.0}, ...]}`.
+- `p_flow_smooth` (mean of the last six windows) uses only the windows of one request; send the last six
+  windows for a 60-s smoothed value.
+- Detectors come from the MLflow registry in the folder `FLOWML_REGISTRY` (default: the project
+  folder); a detector is loaded once and kept in memory (first request about 3 s, then about 20 ms).
+- Input problems give a clear message: unknown person or version (404), missing or non-numeric
+  features, too few calibration windows, more than 10,000 windows (422). Missing values come back as
+  `null`.
+- Local use only: uvicorn listens on 127.0.0.1 by default and there is no login.
+
+Checked on participant 1's held-out minute: the service's probabilities equal the demo's (difference
+below 1e-15) with the same labels.
 
 ### 4. Group-level physiology (each participant's flow vs frustration average)
 
