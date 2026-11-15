@@ -14,7 +14,8 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
   to main, installing `requirements-lock.txt` (pip freeze of `.venv` without flowml and pywin32; torch
   pinned as `+cpu`, needs `--extra-index-url https://download.pytorch.org/whl/cpu`). After adding or
   upgrading a package, regenerate the lock file the same way. Tests must not need files from `data/`.
-  Second job `docker` (2026-11-15): builds the image, `/health` from outside, then `scripts/check_service.py`
+  Runner pinned to ubuntu-24.04 (ubuntu-latest moves to 26.04; upgrade deliberately); checkout@v5,
+  setup-python@v6 (Node 24). Second job `docker` (2026-11-15): builds the image, `/health` from outside, then `scripts/check_service.py`
   inside the container (calibrate + detect on synthetic windows, the container's own empty registry).
 
 ## Data

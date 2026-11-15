@@ -10,13 +10,13 @@ on:
 
 jobs:
   pytest:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04     # pinned on purpose: ubuntu-latest moves to 26.04; upgrade deliberately
     timeout-minutes: 30
     env:
       MPLBACKEND: Agg            # figures without a screen
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
           cache: pip
@@ -33,10 +33,10 @@ jobs:
   # container, then scripts/check_service.py inside it (calibrate + detect on synthetic windows, in the
   # container's own empty registry). The image is not published anywhere.
   docker:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04     # pinned on purpose: ubuntu-latest moves to 26.04; upgrade deliberately
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build the image
         run: docker build -t flowml-service .
       - name: Start the service
