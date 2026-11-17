@@ -18,10 +18,6 @@ also builds and checks a Docker image of the web service. See [MODEL_CARD.md](MO
 | Can flow be told apart from frustration within one person, after calibration? | Yes: with 10-s windows of EEG, heart and breathing features, the flow and frustration segments are separated in 83% of paired comparisons (chance 50%; 35 of 40 participants above chance). |
 | Which signals point to flow in most people? | None reliably: the most informative signals (heart rate, breathing, EEG complexity) differ in direction between people. Weak tendencies (higher central and occipital theta and steadier breathing in flow) do not survive correction. |
 
-The main limitation: each person has one continuous flow segment and one frustration segment, so
-part of the within-person separability may reflect differences between recording periods rather than
-the states themselves (see [Limitations](#limitations)).
-
 ## Data
 
 - **Study:** participants played *Thumper* for 25 minutes; EEG (32 channels, BrainVision, 1000 Hz),
@@ -78,9 +74,7 @@ the states themselves (see [Limitations](#limitations)).
 
 ### 1. Replication of the paper
 Fitting the paper's Cartool maps to the paper's cleaned data reproduces 20 of 24 significance results,
-including the flow effects (map E lower; B and F higher; C lower). A cross-fit of every condition's
-maps to every condition's EEG showed that the parameters depend mainly on which map set is fitted
-(partial η² ≈ 0.5) rather than on which condition the EEG comes from (≈ 0.03).
+including the flow effects (map E lower; B and F higher; C lower).
 
 ### 2. Flow vs frustration in new people (120-s windows)
 
@@ -155,9 +149,6 @@ random-noise features were added as a reference: they were stable in at most 17 
   stood out in the earlier 60-s models (breathing-rate variability: 18 of 22). Most features are stable
   in only slightly more people than the noise features (on average 18 vs 14 of 40), so single
   weights of the per-person models remain only partly reliable.
-- Because each state is one continuous segment, the person-specific directions may reflect differences
-  between the two recording periods rather than individual expressions of flow (see
-  [Limitations](#limitations)).
 
 ### Calibrate-then-detect (production core)
 
@@ -353,7 +344,7 @@ folder's `mlruns/`.
 
 The image is built and checked by CI after every push (job `docker`: `/health` from outside, then
 `scripts/check_service.py` inside the container calibrates and detects on synthetic windows). It has
-not been run on a local Docker installation, and it is not published to an image registry.
+also been run on a local Docker installation. It is not published to an image registry.
 
 ### 4. Group-level physiology (each participant's flow vs frustration average)
 
@@ -378,7 +369,13 @@ reported in Khoshnoud et al. (2022).
   or posture changes). The within-person result shows that the flow and frustration segments can be
   told apart; it does not show that the separating features are specific to flow. Confirming a
   flow-specific marker needs repeated flow and frustration periods per participant, ideally across
-  sessions.
+  sessions. The same applies to the per-person explanations: the person-specific feature directions
+  may reflect differences between the two recording periods rather than individual expressions of flow.
+- **Condition-specific microstate maps.** A cross-fit of every condition's maps to every condition's
+  EEG showed that the microstate parameters depend mainly on which map set is fitted (partial η² ≈ 0.5)
+  rather than on which condition the EEG comes from (≈ 0.03). Differences between conditions found
+  with per-condition maps, as in the paper's replication, therefore partly reflect the maps
+  themselves.
 - **Sample size.** With 40 participants, effects around 60% accuracy cannot be confirmed; the direction
   results of the per-person models do not survive correction (FDR) for multiple features.
 - **Segment selection.** Segments were chosen as the clearest examples of each state; continuous
