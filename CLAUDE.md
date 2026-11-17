@@ -138,6 +138,6 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 - `scripts/check_service.py` checks a running service (registers `service-check`: use a test registry).
 
 ## Next steps
-1. Done: CI, input monitoring, FastAPI service, Docker image (checked in CI only; Docker is not installed
-   locally, so the image has never been run on this PC).
+1. Done: CI, input monitoring, FastAPI service, Docker image (checked in CI and also run on a local
+   Docker installation).
 2. Later: add participants 36, 43 and 44 from their EEGLAB files.
