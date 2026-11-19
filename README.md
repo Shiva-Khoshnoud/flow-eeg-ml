@@ -4,6 +4,7 @@
 
 Detecting the flow state from EEG, heart and breathing signals recorded during video-game play.
 Built on the data of Khoshnoud, Alvarez Igarzábal & Wittmann (2026), *Brain Topography* 39:93.
+Developed with the help of AI-assisted coding (Claude Code).
 
 **Status (15 Nov 2026):** analysis complete for 40 participants; per-person detector with a
 command-line tool (`flowml`) and a local web service; tests run automatically on GitHub (CI), which
