@@ -3,7 +3,7 @@
 [![tests](https://github.com/Shiva-Khoshnoud/flow-eeg-ml/actions/workflows/tests.yml/badge.svg)](https://github.com/Shiva-Khoshnoud/flow-eeg-ml/actions/workflows/tests.yml)
 
 Detecting the flow state from EEG, heart and breathing signals recorded during video-game play.
-Built on the data of Khoshnoud, Alvarez Igarzábal & Wittmann (2026), *Brain Topography* 39:93.
+Built on the data of Khoshnoud, Alvarez Igarzábal & Wittmann (2026), *Brain Topography* 39:93, collected within the EU Horizon 2020 project VIRTUALTIMES (grant agreement No 824128).
 Developed with the help of AI-assisted coding (Claude Code).
 
 **Status (15 Nov 2026):** analysis complete for 40 participants; per-person detector with a

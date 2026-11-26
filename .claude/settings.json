@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(.venv/Scripts/python.exe -c ' *)",
+      "Bash(sed -i 's/then `pytest` \\(52 tests should pass\\)/then `pytest` \\(54 tests should pass\\)/' CLAUDE.md)",
+      "Bash(sed -i 's/^| Clean EEG | `scripts\\\\/preprocess_all.py` |$/| Clean EEG | `scripts\\\\/preprocess_all.py` \\(one recording: `flowml preprocess`\\) |/' CLAUDE.md)",
+      "Bash(.venv/Scripts/python.exe -m pytest -q)",
+      "Bash(./.venv/Scripts/python.exe -c ' *)",
+      "PowerShell(.\\\\.venv\\\\Scripts\\\\python.exe -m pytest tests/test_synthetic.py -q 2>&1)",
+      "PowerShell(.\\\\.venv\\\\Scripts\\\\python.exe scripts/make_synthetic_recording.py --help)",
+      "Bash(docker --version)",
+      "mcp__claude_ai_Claude_Docs__guide",
+      "mcp__claude_ai_Claude_Docs__update",
+      "mcp__claude_ai_Claude_Docs__batch",
+      "mcp__claude_ai_Claude_Docs__read",
+      "Bash(git branch *)",
+      "Bash(FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch --msg-filter \"sed '/^Co-Authored-By: Claude/d' | git stripspace\" -- main)"
+    ]
+  }
+}
