@@ -371,7 +371,8 @@ reported in Khoshnoud et al. (2022).
   told apart; it does not show that the separating features are specific to flow. Confirming a
   flow-specific marker needs repeated flow and frustration periods per participant, ideally across
   sessions. The same applies to the per-person explanations: the person-specific feature directions
-  may reflect differences between the two recording periods rather than individual expressions of flow.
+  may reflect differences between the two recording periods rather than individual expressions of flow. 
+  An exploratory check on heart rate supports this: the direction of each person's heart-rate weight was unrelated to condition order (Fisher p = 1.0), but within-state drift (median largest drift 2.7 bpm) was about as large as the flow–frustration difference (median 2.3 bpm), so per-person differences cannot be clearly separated from variation within a recording period.
 - **Condition-specific microstate maps.** A cross-fit of every condition's maps to every condition's
   EEG showed that the microstate parameters depend mainly on which map set is fitted (partial η² ≈ 0.5)
   rather than on which condition the EEG comes from (≈ 0.03). Differences between conditions found
