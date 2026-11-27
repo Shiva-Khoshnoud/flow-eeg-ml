@@ -1,6 +1,6 @@
 """Flow vs frustration with EEGNet on the raw (cleaned) EEG of participants the model never saw.
 
-Data: the flow and frustration segments of the 40 participants (8 + 8 chunks of 30 s each, so the
+Data: the flow and frustration segments of the 43 participants (8 + 8 chunks of 30 s each, so the
 classes are balanced); each channel is z-scored on the participant's own flow + frustration data.
 Same 5 participant folds as the other flow vs frustration analyses. Settings: configs/default.yaml
 -> dl; model and training: src/flowml/eegnet.py (early stopping on 20% of the training participants).

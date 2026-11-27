@@ -9,7 +9,7 @@ data:
   session_minutes: 25
   segment_minutes: 4
   cartool_dir: data/raw/cartool_bdf   # Shiva's cleaned 230-s segments used in the paper (43 subjects)
-  missing_eeg: [36, 43, 44]    # in the segment table but no BrainVision files yet (EEGLAB .set to add later)
+  missing_eeg: []              # 36, 43, 44 added 2026-11-26 from EEGLAB exports (scripts/convert_eeglab_recordings.py)
 
 preprocess:
   extra_channels: {ECG: ecg, RP: misc}

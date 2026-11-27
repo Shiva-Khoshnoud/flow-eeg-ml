@@ -2,7 +2,7 @@
 (Step 1 of the 'improve accuracy' plan; Shiva, 2026-10-13).
 
 Windows: each 4-min segment is split into 0-120 s and 120-240 s -> 2 flow + 2 frustration
-windows per participant (40 participants, same 5 participant folds as before).
+windows per participant (43 participants, same 5 participant folds as before).
 Features (all z-scored within participant on these 4 windows; no labels used):
   physio (9): computed directly on each 120-s window (data/processed/physio_features_120s.parquet;
               LF/HF on the window itself)
@@ -16,12 +16,13 @@ Scores for held-out participants:
   window_bacc  balanced accuracy over the 4 windows, averaged across participants
   paired_acc   'which of the two segments is flow?': correct if the mean p(flow) of the flow
                windows is higher than that of the frustration windows (tie = 0.5). Chance = 0.5.
-  both scores are also split by order (flow before / after frustration: 25 / 15 people).
+  both scores are also split by order (flow before / after frustration: 27 / 16 people).
   paired_balanced  mean of the paired accuracy in the two order groups. A model that only tracks
                time in session scores exactly 0.5 here (right for one group, wrong for the other),
-               so this is the main score: it can't be inflated by the 25/15 order imbalance.
+               so this is the main score: it can't be inflated by the 27/16 order imbalance.
 Permutation test (logistic regression, 200 shuffles): flow/frustration labels swapped within a
-random half of the participants; p-values for window_bacc, paired_acc and paired_balanced.
+random half of the participants (their order group flips with the labels, 2026-11-27);
+p-values for window_bacc, paired_acc and paired_balanced.
 Note: only p_paired_balanced is protected against the time-in-session confound.
 
     python scripts/flow_vs_frustration_120s.py
@@ -123,7 +124,10 @@ def main():
             f2 = feat.copy()
             sw = f2["subject"].map(swap).to_numpy()
             f2.loc[sw, "target"] = np.where(f2.loc[sw, "target"] == "flow", "non-flow", "flow")
-            sc = scores(run_chunk_cv(f2, cols, "logreg", seed=seed)[1], flow_first)
+            # a swapped participant's (new) flow label now sits on the other segment, so its order flips too;
+            # otherwise the null paired_balanced would group people differently from the observed one
+            ff_perm = {s: (not ff) if swap[s] else ff for s, ff in flow_first.items()}
+            sc = scores(run_chunk_cv(f2, cols, "logreg", seed=seed)[1], ff_perm)
             nb.append(sc.window_bacc.mean()); npair.append(sc.paired.mean())
             nbal.append((sc[sc.flow_first].paired.mean() + sc[~sc.flow_first].paired.mean()) / 2)
         nb, npair, nbal = np.array(nb), np.array(npair), np.array(nbal)

@@ -1,4 +1,4 @@
-"""Turn one raw BrainVision recording into clean, average-referenced EEG.
+"""Turn one raw recording (BrainVision, or a combined EEGLAB recording) into clean, average-referenced EEG.
 
 Order of steps (each one is a small function so it can be tested on its own):
 load -> add the online reference back -> crop to the session -> filter -> resample
@@ -17,8 +17,10 @@ class PreprocessError(ValueError):
     """Raised when a recording cannot be used."""
 
 
-def find_vhdr(raw_dir, subject):
-    """Find the header file for one subject, e.g. data/raw/P05/G_0005_2.vhdr.
+def find_recording(raw_dir, subject):
+    """Find the recording of one subject: the BrainVision header (e.g. data/raw/P05/G_0005_2.vhdr) or,
+    if there is none, the combined EEGLAB export (data/raw/P36/G_36_2_combined_raw.fif, written by
+    scripts/convert_eeglab_recordings.py for participants without BrainVision files).
 
     Folder names are matched without caring about upper/lower case (there is a 'p33').
     """
@@ -27,9 +29,14 @@ def find_vhdr(raw_dir, subject):
     if not folders:
         raise PreprocessError(f"subject {subject}: no folder P{subject:02d} in {raw_dir}")
     headers = sorted(folders[0].glob("*.vhdr"))
+    if not headers:
+        headers = sorted(folders[0].glob("*_combined_raw.fif"))
     if len(headers) != 1:
-        raise PreprocessError(f"subject {subject}: expected 1 .vhdr file, found {len(headers)}")
+        raise PreprocessError(f"subject {subject}: expected 1 .vhdr (or *_combined_raw.fif) file, found {len(headers)}")
     return headers[0]
+
+
+find_vhdr = find_recording   # old name, kept for existing callers
 
 
 def load_raw(vhdr, pp):
@@ -161,7 +168,7 @@ def preprocess_subject(subject, cfg):
     """Full pipeline for one study subject (found in data/raw, cropped to the session).
     Returns (clean_raw, qc_dict)."""
     d = cfg["data"]
-    vhdr = find_vhdr(PROJECT_ROOT / d["raw_dir"], subject)
+    vhdr = find_recording(PROJECT_ROOT / d["raw_dir"], subject)
     try:
         clean, qc = preprocess_recording(vhdr, cfg["preprocess"], session_minutes=d["session_minutes"])
     except PreprocessError as e:

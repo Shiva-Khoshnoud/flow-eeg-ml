@@ -4,7 +4,8 @@ Features per 60-s block (selected 2026-10-13): 9 heart + breathing features (LF/
 block itself; LF is less reliable at this length) and the EEG frequency + complexity features
 (src/flowml/spectral.py). Feature sets evaluated: physio, EEG, physio + EEG.
 
-Needs the raw BrainVision files (ECG and RP channels) and the clean EEG .fif files.
+Needs the raw recordings with ECG and RP channels (BrainVision files, or the combined EEGLAB
+recordings of participants 36, 43, 44) and the clean EEG .fif files.
 Main score per participant: paired accuracy (is p(flow) higher for the held-out flow block than
 for the held-out frustration block?). Group tests: Wilcoxon signed-rank vs 0.5, also split by
 condition order. Outputs: data/processed/within_person_blocks.parquet, within_person_scores{tag}.csv,

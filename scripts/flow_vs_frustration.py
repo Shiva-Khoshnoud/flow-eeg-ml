@@ -2,12 +2,12 @@
 
 Only the flow and frustration segments are used (8 + 8 chunks of 30 s per participant, so the
 classes are balanced without undersampling). Every feature is z-scored within participant on
-these flow + frustration chunks only. Same participants (40) and the same 5 participant folds.
+these flow + frustration chunks only. Same participants (43) and the same 5 participant folds.
 
 Feature sets: time only (chunk minute + segment order), physio (6 ECG + 3 respiration),
 physio + time, EEG microstates (24), physio + EEG.
 Models: logistic regression (C tuned in inner CV) and random forest.
-Order check: flow came before frustration in 25 participants and after it in 15. A model that
+Order check: flow came before frustration in 27 participants and after it in 16. A model that
 only uses time can be right for one group at most, so balanced accuracy is also reported
 separately for each group.
 Permutation test (logistic regression, 200 shuffles): within each participant the two labels

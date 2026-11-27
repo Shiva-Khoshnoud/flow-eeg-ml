@@ -1,6 +1,7 @@
 """Heart (ECG) and respiration (RP) features per 30-s chunk.
 
-Read from the raw BrainVision files (1000 Hz; preprocessing drops RP), session cropped exactly
+Read from the raw BrainVision files (1000 Hz; preprocessing drops RP; participants 36, 43, 44 from their
+combined EEGLAB export at 250 Hz, see flowml.eeglab_io), session cropped exactly
 as for the EEG, cut into the same three 4-min segments and the same 30-s chunks.
 
 ECG (per chunk, from R-peaks detected on the whole 4-min segment with neurokit2):
@@ -21,7 +22,7 @@ from scipy.interpolate import interp1d
 from scipy.signal import welch
 
 from flowml.config import PROJECT_ROOT
-from flowml.preprocess import crop_session, find_vhdr
+from flowml.preprocess import crop_session, find_recording
 from flowml.segments import cut_segments
 
 ECG_FEATURES = ["hr_mean", "rmssd", "sdnn", "pnn50", "ln_lf", "ln_hf"]
@@ -32,8 +33,8 @@ PHYSIO_FEATURES = ECG_FEATURES + RSP_FEATURES
 def load_physio_segments(subject, seg, cfg):
     """{state: (ecg, rsp, sfreq)} for one participant's three 4-min segments (raw signals)."""
     d = cfg["data"]
-    raw = mne.io.read_raw_brainvision(find_vhdr(PROJECT_ROOT / d["raw_dir"], subject), preload=False,
-                                      verbose="error")
+    path = find_recording(PROJECT_ROOT / d["raw_dir"], subject)   # BrainVision (1000 Hz) or combined EEGLAB export (250 Hz)
+    raw = mne.io.read_raw(path, preload=False, verbose="error")
     raw.pick(["ECG", "RP"]).load_data(verbose="error")
     raw = crop_session(raw, d["session_minutes"])
     parts = cut_segments(raw, seg[seg["subject"] == subject])

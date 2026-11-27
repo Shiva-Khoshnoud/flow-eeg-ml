@@ -65,10 +65,17 @@ CONTEXT_S = 30
 WIN_PHYSIO = ["hr_mean", "hr_sd", "rmssd", "rsp_rate", "rsp_amp", "rsp_rate_sd_30s"]
 
 
+def context_span(w0, lo, hi, win_s=WIN_S, context_s=CONTEXT_S):
+    """(start, length) in s of the context for breathing-rate variability: centred on the window
+    [w0, w0 + win_s), shifted to stay inside [lo, hi]; spans shorter than context_s use the whole span."""
+    length = min(context_s, hi - lo)
+    return min(max(lo, w0 + win_s / 2 - length / 2), hi - length), length
+
+
 def physio_window_rows(ecg, rsp, sfreq, spans, win_s=WIN_S, context_s=CONTEXT_S):
     """Heart and breathing features for 10-s windows of one continuous recording.
     spans: list of (window start, lo, hi) in seconds; the 30-s context for breathing-rate variability
-    is centred on the window and shifted to stay inside [lo, hi].
+    is centred on the window and shifted to stay inside [lo, hi] (context_span).
     hr_mean, hr_sd (SD of beat-to-beat heart rate), rmssd, rsp_rate and rsp_amp on the window itself.
     Also ecg_rejected_pct: share of the window's beat intervals rejected by clean_rr (a signal-quality
     value for monitoring, not a model feature; 100 if no beat was found)."""
@@ -81,13 +88,13 @@ def physio_window_rows(ecg, rsp, sfreq, spans, win_s=WIN_S, context_s=CONTEXT_S)
         m = (t >= w0) & (t < w0 + win_s)
         td = time_domain(rr[m], ok[m])
         hr = 60 / rr[m][ok[m]]
-        c0 = min(max(lo, w0 + win_s / 2 - context_s / 2), hi - context_s)
+        c0, c_len = context_span(w0, lo, hi, win_s, context_s)
         rows.append({"hr_mean": td["hr_mean"],
                      "hr_sd": float(np.std(hr, ddof=1)) if len(hr) >= 5 else np.nan,
                      "rmssd": td["rmssd"],
                      "rsp_rate": float(np.nanmean(rate[int(w0 * sfreq):int((w0 + win_s) * sfreq)])),
                      "rsp_amp": float(np.nanmean(amp[int(w0 * sfreq):int((w0 + win_s) * sfreq)])),
-                     "rsp_rate_sd_30s": float(np.nanstd(rate[int(c0 * sfreq):int((c0 + context_s) * sfreq)])),
+                     "rsp_rate_sd_30s": float(np.nanstd(rate[int(c0 * sfreq):int((c0 + c_len) * sfreq)])),
                      "ecg_rejected_pct": float(100 * (1 - ok[m].mean())) if m.any() else 100.0})
     return rows
 

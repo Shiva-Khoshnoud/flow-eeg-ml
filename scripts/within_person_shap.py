@@ -8,7 +8,7 @@ with the 32 features of that analysis (6 heart + breathing, 26 EEG without tempo
 SHAP values with shap.LinearExplainer on the data the model was fitted on.
 Per feature:
   importance     mean |SHAP|, averaged over participants (with SEM)
-  n_toward_flow  participants in whom a higher value pushes toward flow (sign test vs 20/40)
+  n_toward_flow  participants in whom a higher value pushes toward flow (sign test vs half of the participants)
 Outputs (tag _10s, or _notemporal / none for --blocks-60s): data/processed/within_person_shap{tag}.csv,
 reports/within_person_shap{tag}.png        A: importance of the top 15; B: direction, all features
 reports/within_person_shap_top5{tag}.png   the 5 most important features, highest first

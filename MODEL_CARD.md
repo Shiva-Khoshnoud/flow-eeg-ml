@@ -11,7 +11,7 @@
 - **Other models evaluated (research only):** logistic regression and random forest on microstate,
   physiological and spectral features across participants; EEGNet on raw EEG. None generalised to new
   participants (see README). Within people, an RBF-kernel SVM and a random forest were not better than
-  logistic regression; a 60-s block version of the main model reached 0.75.
+  logistic regression; a 60-s block version of the main model reached 0.76.
 - **Developer:** Shiva Khoshnoud. Version 0.1.0, October 2026.
 
 ## Intended use
@@ -25,8 +25,10 @@ detection in products. The model has not been validated across sessions or on in
 
 ## Training and evaluation data
 
-- 40 adult participants playing *Thumper* for 25 minutes (Khoshnoud, Alvarez Igarzábal & Wittmann,
-  2026). 32-channel EEG, ECG and respiration.
+- 43 adult participants playing *Thumper* for 25 minutes (Khoshnoud, Alvarez Igarzábal & Wittmann,
+  2026). 32-channel EEG, ECG and respiration. For three participants (36, 43, 44) the EEG comes from
+  250-Hz EEGLAB exports combined with the exported ECG and breathing signals. This route was checked
+  against the original recordings on five other participants (README, Data).
 - One 4-minute flow segment and one 4-minute frustration segment per participant, each split into three
   60-s blocks with 30-s gaps, and each block into six 10-s windows.
 - Within-person evaluation: train on the windows of 2 + 2 blocks (24 windows), test on the windows of
@@ -38,14 +40,17 @@ Paired accuracy: the share of test pairs in which the flow block (mean flow prob
 10-s windows) scores higher than the frustration block (chance 50%). Single-window AUC: how well single
 10-s test windows are ranked.
 
-| Features | Paired accuracy (mean of 40 participants) | Single-window AUC |
+| Features | Paired accuracy (mean of 43 participants) | Single-window AUC |
 |---|---|---|
-| Heart + breathing | 0.73 | 0.69 |
-| EEG frequency + complexity | 0.77 | 0.69 |
-| Combined | 0.83 (35 of 40 above chance) | 0.75 |
+| Heart + breathing | 0.74 | 0.69 |
+| EEG frequency + complexity | 0.78 | 0.70 |
+| Combined | 0.84 (38 of 43 above chance) | 0.76 |
 
-Across participants (no calibration), no feature set exceeded chance once time in session and
-condition order were controlled for (best order-balanced paired accuracy 0.67, p = 0.065).
+Across participants (no calibration), after correction for multiple feature sets no permutation-tested
+feature set exceeded chance once time in session and condition order were controlled for (best
+order-balanced paired accuracy 0.68, p = 0.045 uncorrected, p = 0.31 corrected for 7 feature sets).
+EEGNet reached 0.68 with a nominal sign test p = 0.032 (one run, barely trained, no permutation test,
+uncorrected), which is not treated as evidence that it generalises (README, section 2).
 
 ## Explanations
 
@@ -54,17 +59,17 @@ variability, breathing amplitude, occipital EEG complexity) point in different d
 people. No feature has a direction shared by clearly more participants than chance after correction for
 32 features. A sign-stability check (each model refitted on its 9 training sets, random-noise features
 as reference) shows that the strongest cues have stable but person-specific directions; only higher
-breathing-rate variability leans toward frustration in most people with a stable sign (14 of 18,
-uncorrected).
+breathing-rate variability leans toward frustration in most people with a stable sign (16 of 20,
+uncorrected; not significant after correction).
 
 ## Limitations and risks
 
 - One continuous segment per state: part of the separability may reflect differences between recording
   periods rather than the states; the model has not been tested on repeated flow and frustration
   periods.
-- Condition order was not fully counterbalanced (boredom first; flow before frustration in 25 of 40),
+- Condition order was not fully counterbalanced (boredom first; flow before frustration in 27 of 43),
   so slow drifts over the session can mimic state effects.
-- 40 participants, one session each, segments chosen as clear examples of each state.
+- 43 participants, one session each, segments chosen as clear examples of each state.
 - Frontal EEG features can carry eye and muscle activity.
 - Input monitoring flags implausible signals and windows far outside the calibration data, but the
   flags did not identify less accurate windows on the study data (README, detector section); an

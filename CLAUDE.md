@@ -1,13 +1,13 @@
 # flow-eeg-ml: notes for Claude Code
 
 Detecting flow vs frustration from EEG, heart (ECG) and breathing (RP) signals recorded while
-40 people played *Thumper* (Khoshnoud, Alvarez Igarzábal & Wittmann, 2026, *Brain Topography* 39:93).
+43 people played *Thumper* (Khoshnoud, Alvarez Igarzábal & Wittmann, 2026, *Brain Topography* 39:93).
 A portfolio project: a confound-aware analysis plus a production-style, per-person flow detector.
 README.md has the full methods and results; MODEL_CARD.md the intended use and limitations.
 
 ## Setup
 - Windows, VS Code, Python 3.11 virtual environment `.venv` (CPU only; the GPU is too old for PyTorch).
-- `pip install -r requirements.txt`, `pip install -e .`, then `pytest` (69 tests should pass).
+- `pip install -r requirements.txt`, `pip install -e .`, then `pytest` (74 tests should pass).
 - All settings: `configs/default.yaml`. Library code: `src/flowml/`. One script per step: `scripts/`.
 - Data live in `data/raw/` and `data/processed/` and are never committed (git-ignored).
 - CI (2026-11-05): `.github/workflows/tests.yml` runs `pytest` on ubuntu, Python 3.11, after each push / PR
@@ -20,14 +20,23 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 
 ## Data
 - Three 4-min segments per person (boredom, flow, frustration) from `data/raw/IntervalOnsets.xlsx`.
-- 40 participants analysed; 8 and 24 excluded as in the paper; 36, 43, 44 exist only as EEGLAB files
-  and are not yet included.
+- 43 participants analysed; 8 and 24 excluded as in the paper.
+- 36, 43, 44 added (2026-11-26) from EEGLAB exports.
+  - Sources: EEG `.set` at 250 Hz, in µV; ECG and RP `.mat` from `D:\EUProjectIGPP\FlowcorrelatesStudy`.
+    RP in the `.mat` is in mV (BrainVision / 1000).
+  - `scripts/convert_eeglab_recordings.py` writes `data/raw/P{id}/G_{id}_2_combined_raw.fif`
+    (via `src/flowml/eeglab_io.py`).
+  - `preprocess.find_recording` takes `*.vhdr`, otherwise `*_combined_raw.fif` (alias `find_vhdr` kept).
+  - `--validate` converts sub-01..05. The local `scripts/check_eeglab_conversion.py` compares them:
+    features r_within ≥ 0.98, identical paired accuracies.
+  - Old 40-person results backed up in `data/processed/_before_n43/`.
 - Boredom is always the first segment, so it is excluded: every classification is flow vs frustration.
-  Flow came before frustration in 25 of 40 people, so results are always reported by condition order.
+  Flow came before frustration in 27 of 43 people, so results are always reported by condition order.
 
 ## Run order
 | Step | Script |
 |---|---|
+| EEGLAB participants (once) | `scripts/convert_eeglab_recordings.py` |
 | Clean EEG | `scripts/preprocess_all.py` (one recording: `flowml preprocess`) |
 | Microstate maps | `scripts/microstate_maps.py` |
 | Paper replication | `scripts/replicate_with_paper_maps.py`, `scripts/crossfit_check.py` |
@@ -45,19 +54,26 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 
 `--reuse` reuses saved features (fast); without it, features are rebuilt from the recordings.
 
-## Main results (the README is the reference)
+## Main results (n = 43, rerun 2026-11-26; the README is the reference)
 - Replication: 20 of 24 significance results of the paper's Table 1 reproduced.
-- New people: no model beats chance once time in session and order are controlled for
-  (best order-balanced paired accuracy 0.67, p = 0.065; EEGNet 0.63, sign test p = 0.15).
+- New people: after correction for 7 feature sets, no permutation-tested model beats chance once time
+  in session and order are controlled for (best order-balanced paired accuracy 0.68, heart + breathing
+  + EEG frequency + complexity, p = 0.045 uncorrected, BH p = 0.31).
+  - Permutation fix (2026-11-27, `flow_vs_frustration_120s.py`): a swapped participant's order group
+    flips with the labels; p-values slightly lower than before (best model 0.055 -> 0.045).
+  - EEGNet 0.68, sign test 29/43, p = 0.032. This is one run, barely trained (best epoch 1-2, chunk
+    balanced accuracy 0.51), with no permutation test, so it is reported as not robust.
+  - Across-person scores are unstable: EEG frequency + complexity went from 0.67 (n = 40) to 0.54.
 - Within people (main): 10-s windows, logistic regression (C = 0.1), 32 features
-  (6 heart + breathing, 26 EEG without temporal sites): paired accuracy 0.73 / 0.77 / 0.83 for
-  heart + breathing / EEG / both (35 of 40 above chance). 60-s blocks gave 0.75 (10-s better, p = 0.011).
-  SVM and random forest were not better than logistic regression.
+  (6 heart + breathing, 26 EEG without temporal sites).
+  - Paired accuracy 0.74 / 0.78 / 0.84 for heart + breathing / EEG / both (38 of 43 above chance).
+  - 60-s blocks gave 0.76 (10-s better, p = 0.008).
+  - SVM and random forest were not better than logistic regression.
 - Explanations: the strongest cues (heart rate, breathing, EEG complexity) differ in direction between
   people; weak shared tendencies (steadier breathing, higher central theta in flow) do not survive FDR.
-- Detector demo (calibrate on 2 min per state, detect on the unseen third minute): 29 of 40 correct,
-  window AUC 0.69, correct labels 64%. The stored calibration-quality check did not clearly predict
-  held-out performance (window AUC: rho = 0.28, p = 0.078; paired accuracy: rho = 0.20, p = 0.22).
+- Detector demo (calibrate on 2 min per state, detect on the unseen third minute): 32 of 43 correct,
+  window AUC 0.71, correct labels 66%. The stored calibration-quality check did not clearly predict
+  held-out performance (window AUC: rho = 0.27, p = 0.075; paired accuracy: rho = 0.19, p = 0.22).
 
 ## Design rules (keep these)
 - No leakage: nothing from a test participant or test block is used to fit anything (maps, scalers, models).
@@ -97,7 +113,7 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
   HR 40-180 bpm, >20% beats rejected (`ecg_rejected_pct`), breathing 4-40/min, EEG > 400 µV on feature
   channels (`eeg_max_abs_uv`; user chose 400, preprocessing is rigorous), missing values, |z| > 5 vs the
   detector's own StandardScaler. Columns from `extract_features` / `physio_window_rows` (not features).
-  Study data: flagged held-out windows not less accurate (65% vs 65%) -> README says flags mark unusual
+  Study data (n = 43): flagged held-out windows not less accurate (65% vs 66%) -> README says flags mark unusual
   input, not wrong output. Breathing limit stays 40/min (user, 2026-11-15): most >40 flags are sub-03 and
   sub-10 (weak, irregular belt signal).
 - Not every script goes into git: personal check scripts (e.g. `scripts/inspect_breathing.py`) stay local,
@@ -124,8 +140,9 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 - Shared with the CLI: `detector.detector_versions` (flowml info), `detector.resolve_version`,
   `load_detector` sets `det.version`. Person id must match `[A-Za-z0-9_-]{1,64}`; max 10,000 windows.
 - Test client needs `httpx2` (Starlette 1.10 deprecates `httpx`); in requirements and the lock file.
-- Main `mlflow.db` holds the demo run + 10 demo detectors (sub-01 ... sub-11, `purpose=demo`, run
-  2026-11-15); `flowml run` tests went to `data/processed/cli_test/` (separate registry).
+- Main `mlflow.db` holds the demo runs + 10 demo detectors (sub-01 ... sub-11, `purpose=demo`):
+  version 1 from 2026-11-15 (n = 40) and version 2 from the n = 43 rerun on 2026-11-26.
+- `flowml run` tests went to `data/processed/cli_test/` (separate registry).
 
 ## Docker (2026-11-15)
 - `Dockerfile` (python:3.11-slim, non-root user `flowml`, port 8000, `FLOWML_REGISTRY=/registry`, HEALTHCHECK),
@@ -140,4 +157,4 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 ## Next steps
 1. Done: CI, input monitoring, FastAPI service, Docker image (checked in CI and also run on a local
    Docker installation).
-2. Later: add participants 36, 43 and 44 from their EEGLAB files.
+2. Done (2026-11-26): participants 36, 43 and 44 added from their EEGLAB files; everything rerun.

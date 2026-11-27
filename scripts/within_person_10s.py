@@ -18,7 +18,8 @@ Scores per participant:
   window AUC       how well the 12 single test windows (6 flow, 6 frustration) are ranked
 Group tests: Wilcoxon signed-rank vs 0.5, and SVM / random forest vs logistic regression (paired).
 
-Needs the raw BrainVision files (ECG, RP) and the clean EEG .fif files.
+Needs the raw recordings with ECG and RP (BrainVision files, or the combined EEGLAB recordings of
+participants 36, 43, 44) and the clean EEG .fif files.
 Outputs: data/processed/within_person_windows.parquet, within_person_10s_scores.csv,
 within_person_10s_summary.csv; MLflow experiment 'within-person-10s' (--no-mlflow switches it off).
 

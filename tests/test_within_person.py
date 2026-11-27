@@ -12,6 +12,14 @@ def test_within_person_scores_separable_vs_identical():
     assert paired >= 0.8          # 4 training blocks: a noise feature can flip a fold now and then
 
 
+def test_context_span_stays_inside_the_span():
+    from flowml.within_person import context_span
+    assert context_span(20, 0, 60) == (10, 30)        # centred on the window [20, 30)
+    assert context_span(0, 0, 60) == (0, 30)          # shifted right at the start of a block
+    assert context_span(50, 0, 60) == (30, 30)        # shifted left at the end
+    assert context_span(300, 300, 320) == (300, 20)   # span shorter than 30 s: the whole span, not 290-320
+
+
 def test_window_scores_all_classifiers_find_a_clear_difference():
     import pytest
     from flowml.within_person import window_scores

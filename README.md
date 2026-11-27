@@ -6,7 +6,8 @@ Detecting the flow state from EEG, heart and breathing signals recorded during v
 Built on the data of Khoshnoud, Alvarez Igarzábal & Wittmann (2026), *Brain Topography* 39:93, collected within the EU Horizon 2020 project VIRTUALTIMES (grant agreement No 824128).
 Developed with the help of AI-assisted coding (Claude Code).
 
-**Status (15 Nov 2026):** analysis complete for 40 participants; per-person detector with a
+**Status (27 Nov 2026):** analysis complete for 43 participants (participants 36, 43 and 44 added
+on 26 Nov 2026 from their EEGLAB exports; all analyses rerun); per-person detector with a
 command-line tool (`flowml`) and a local web service; tests run automatically on GitHub (CI), which
 also builds and checks a Docker image of the web service. See [MODEL_CARD.md](MODEL_CARD.md) for intended use and limitations.
 
@@ -15,8 +16,8 @@ also builds and checks a Docker image of the web service. See [MODEL_CARD.md](MO
 | Question | Result |
 |---|---|
 | Do the paper's microstate results replicate with this pipeline? | Yes: 20 of 24 significance results match the paper's Table 1. |
-| Can flow be detected in a person the model has never seen? | No. All models stay at chance once time in session is controlled for. |
-| Can flow be told apart from frustration within one person, after calibration? | Yes: with 10-s windows of EEG, heart and breathing features, the flow and frustration segments are separated in 83% of paired comparisons (chance 50%; 35 of 40 participants above chance). |
+| Can flow be detected in a person the model has never seen? | Not reliably. One combined heart + breathing + EEG model is nominally above chance (0.68, p = 0.045, uncorrected; p = 0.31 after correction for the 7 feature sets); all others stay at chance once time in session is controlled for. |
+| Can flow be told apart from frustration within one person, after calibration? | Yes: with 10-s windows of EEG, heart and breathing features, the flow and frustration segments are separated in 84% of paired comparisons (chance 50%; 38 of 43 participants above chance). |
 | Which signals point to flow in most people? | None reliably: the most informative signals (heart rate, breathing, EEG complexity) differ in direction between people. Weak tendencies (higher central and occipital theta and steadier breathing in flow) do not survive correction. |
 
 ## Data
@@ -26,10 +27,19 @@ also builds and checks a Docker image of the web service. See [MODEL_CARD.md](MO
 - **Labels:** three 4-minute segments per participant: boredom, flow and frustration, taken from
   `data/raw/IntervalOnsets.xlsx`. Boredom is always the first segment, so it would be confounded with
   time in session; it is left out of all classification analyses, which compare **flow vs
-  frustration**. Flow came before frustration in 25 of 40 participants. The remaining 13 minutes are
+  frustration**. Flow came before frustration in 27 of 43 participants. The remaining 13 minutes are
   unlabelled gameplay.
-- **Participants:** 40 analysed. Participants 8 and 24 are excluded as in the paper; 36, 43 and 44
-  are available only as EEGLAB files and not yet included.
+- **Participants:** 43 analysed. Participants 8 and 24 are excluded as in the paper.
+- **Participants 36, 43 and 44:** their BrainVision recordings are not available. Their EEG comes
+  from the study's EEGLAB exports (`.set`, 250 Hz, whole session), combined with the separately
+  exported ECG and breathing signals (`.mat`, same length and sampling)
+  (`src/flowml/eeglab_io.py`, `scripts/convert_eeglab_recordings.py`). The combined recording then
+  goes through the same cleaning as all others. The route was checked on participants 1–5, for whom
+  both formats exist:
+  - same bad channels; ICA removed the same number of components in 4 of 5 (3 vs 4 in participant 1);
+  - cleaned EEG: median channel correlation 0.996–1.000;
+  - all 32 window features: within-person correlation ≥ 0.98 (RMSSD 0.996);
+  - identical within-person paired accuracies.
 - **Not in this repository:** raw and processed data (`data/` is git-ignored). Use is covered by the
   study's ethics approval (IGPP-2019-01), and public sharing of derived results (group-level results,
   figures and microstate maps) has been confirmed.
@@ -74,8 +84,8 @@ also builds and checks a Docker image of the web service. See [MODEL_CARD.md](MO
 ## Results
 
 ### 1. Replication of the paper
-Fitting the paper's Cartool maps to the paper's cleaned data reproduces 20 of 24 significance results,
-including the flow effects (map E lower; B and F higher; C lower).
+Fitting the paper's Cartool maps to the paper's cleaned data (43 participants) reproduces 20 of 24
+significance results, including the flow effects (map E lower; B and F higher; C lower).
 
 ### 2. Flow vs frustration in new people (120-s windows)
 
@@ -84,18 +94,36 @@ Order-balanced paired accuracy (chance and time-only = 0.50):
 | Features | Score | p |
 |---|---|---|
 | Heart + breathing | 0.57 | 0.22 |
-| Microstates | 0.58 | 0.20 |
-| EEG frequency | 0.65 | 0.095 |
-| EEG frequency + complexity | 0.67 | 0.065 |
-| EEGNet on raw EEG (30-s chunks) | 0.63 | 0.15* |
+| Microstates | 0.53 | 0.40 |
+| EEG frequency | 0.63 | 0.090 |
+| EEG frequency + complexity | 0.54 | 0.27 |
+| Heart + breathing + EEG frequency + complexity | 0.68 | 0.045 |
+| EEGNet on raw EEG (30-s chunks) | 0.68 | 0.032* |
 
-\* sign test over participants (25 of 40 correct); the permutation test was not run for EEGNet
-because each run takes about 80 minutes.
+\* sign test over participants (29 of 43 correct), not a permutation test. The permutation test was
+not run for EEGNet because each run takes about 50–80 minutes.
 
-None is significant. EEGNet's validation loss rose from the first epochs in every fold, so the kept
-models are barely trained (best epoch 1–2 of about 50; chunk balanced accuracy 0.54,
-`reports/eegnet_loss_curves.png`). The frequency models gain mainly in participants whose flow segment came first;
-theta power falls over the session, and participants with flow second are at chance (0.53).
+p-values are uncorrected (200 permutations). In the permutation test, a participant whose labels are
+swapped also changes order group (corrected 27 Nov 2026; before, the p-values were slightly higher,
+e.g. 0.055 instead of 0.045 for the best model).
+
+Only the heart + breathing + EEG frequency + complexity model reaches p < 0.05 (p = 0.045), uncorrected
+and near the edge for 200 permutations (8 of 200 shuffles scored at least as high). After correction
+for the 7 permutation-tested feature sets (Benjamini-Hochberg) none is significant (all p ≥ 0.31).
+The EEGNet result should not be read as a finding either, for four reasons:
+- The kept models are barely trained. Validation loss rose from the first epochs in every fold, so
+  the best epoch was 1–2 of about 50 (`reports/eegnet_loss_curves.png`).
+- Its chunk balanced accuracy is at chance (0.51).
+- It comes from a single run without a permutation test.
+- It is one of about ten models compared, and its p-value is not corrected for that.
+
+With 40 participants the same EEGNet setup gave 0.63 (p = 0.15).
+
+The scores are unstable. With 40 participants the best model was EEG frequency + complexity (0.67,
+p = 0.065); adding three participants moved it to 0.54. Some models gain mainly in participants whose
+flow segment came first, because theta power falls over the session. For example, EEG frequency gives
+0.70 with flow first and 0.56 with flow second. The heart + breathing + EEG model scores similarly in
+both orders (0.67 / 0.69).
 
 ### 3. Flow vs frustration within people
 
@@ -112,18 +140,21 @@ Model: standardisation + logistic regression (C = 0.1), fitted on each person's 
 
 | Features | Paired accuracy | Participants above chance | p (vs 0.5) | Single-window AUC |
 |---|---|---|---|---|
-| Heart + breathing (6) | 0.73 | 30 / 40 | < 0.001 | 0.69 |
-| EEG frequency + complexity (26) | 0.77 | 32 / 40 | < 0.001 | 0.69 |
-| Both (32) | **0.83** | 35 / 40 | < 0.001 | 0.75 |
+| Heart + breathing (6) | 0.74 | 33 / 43 | < 0.001 | 0.69 |
+| EEG frequency + complexity (26) | 0.78 | 35 / 43 | < 0.001 | 0.70 |
+| Both (32) | **0.84** | 38 / 43 | < 0.001 | 0.76 |
 
-Wilcoxon signed-rank test over participants. Combined features: 0.84 with flow first, 0.80 with flow
+Wilcoxon signed-rank test over participants. Combined features: 0.86 with flow first, 0.81 with flow
 second. Single-window AUC: how well the 12 single test windows are ranked, without averaging.
+With 40 participants the scores were 0.73 / 0.77 / 0.83. The per-person models of those 40 are
+unchanged; the increase comes from the three added participants, who all scored 1.0 with both
+feature sets combined.
 
 - **Compared with 60-s blocks** (`scripts/within_person.py`, the earlier analysis: one feature row per
-  block, 35 features including LF/HF and pNN50): 0.71 / 0.71 / 0.75. The combined 10-s model is better
-  in 17 participants, worse in 5 and equal in 18 (p = 0.011).
-- **Other classifiers** (same windows, folds and features, fixed settings): an RBF-kernel SVM (0.81)
-  and a random forest with 300 trees (0.83) were not better than logistic regression (p ≥ 0.30 for
+  block, 35 features including LF/HF and pNN50): 0.71 / 0.73 / 0.76. The combined 10-s model is better
+  in 18 participants, worse in 5 and equal in 20 (p = 0.008).
+- **Other classifiers** (same windows, folds and features, fixed settings): an RBF-kernel SVM (0.83)
+  and a random forest with 300 trees (0.83) were not better than logistic regression (p ≥ 0.24 for
   every feature set), so the simpler, interpretable model is kept.
 
 **What drives the per-person models** (SHAP: `scripts/within_person_shap.py`; sign stability:
@@ -133,23 +164,29 @@ second. Single-window AUC: how well the 12 single test windows are ranked, witho
 Per participant, the logistic regression is fitted on all 36 windows and explained with
 `shap.LinearExplainer`. To see which directions are reliable, each model was also refitted on its 9
 training sets; a feature's direction counted as stable in a person when all 9 refits agreed. Five
-random-noise features were added as a reference: they were stable in at most 17 of 40 people.
+random-noise features were added as a reference: they were stable in at most 19 of 43 people.
 
 - The most important features are mean heart rate, breathing-rate variability, breathing amplitude,
   and occipital Lempel-Ziv complexity and permutation entropy. Their direction differs between people:
-  for example, higher heart rate pushes toward flow in 24 of 40 participants and toward frustration in
-  the other 16. Heart rate and breathing amplitude have stable directions in 26 and 24 people, more than
-  the noise features, and these stable directions still split between flow and frustration (15 vs 11
+  for example, higher heart rate pushes toward flow in 27 of 43 participants and toward frustration in
+  the other 16. Heart rate and breathing amplitude have stable directions in 28 and 24 people, more than
+  the noise features, and these stable directions still split between flow and frustration (17 vs 11
   and 15 vs 9). The strongest cues are person-specific.
 - No feature points the same way in clearly more participants than expected by chance after
-  correction for 32 features (FDR). Uncorrected, central theta pushes toward flow in 27 of 40
-  (p = 0.04) and occipital theta in 25 of 40 (p = 0.15); higher breathing-rate variability pushes
-  toward frustration in 25 of 40 (p = 0.15). These features have low to medium importance.
-- Among people with a stable sign, higher breathing-rate variability pushes toward frustration in 14 of
-  18 (p = 0.03, uncorrected) and central theta toward flow in 14 of 19 (p = 0.06). The same two cues
-  stood out in the earlier 60-s models (breathing-rate variability: 18 of 22). Most features are stable
-  in only slightly more people than the noise features (on average 18 vs 14 of 40), so single
-  weights of the per-person models remain only partly reliable.
+  correction for 32 features (FDR; smallest corrected p = 0.34). Uncorrected:
+  - central theta pushes toward flow in 29 of 43 (p = 0.03);
+  - occipital theta pushes toward flow in 27 of 43 (p = 0.13);
+  - higher breathing-rate variability pushes toward frustration in 28 of 43 (p = 0.07).
+
+  These features have low to medium importance.
+- Among people with a stable sign (uncorrected; smallest FDR-corrected p = 0.31):
+  - higher breathing-rate variability pushes toward frustration in 16 of 20 (p = 0.01);
+  - central permutation entropy pushes toward frustration in 15 of 19 (p = 0.02);
+  - central theta pushes toward flow in 14 of 20 (p = 0.12).
+
+  Breathing-rate variability also stood out in the earlier 60-s models (20 of 24 toward frustration).
+  Most features are stable in only slightly more people than the noise features (on average 20 vs 16
+  of 43), so single weights of the per-person models remain only partly reliable.
 
 ### Calibrate-then-detect (production core)
 
@@ -166,24 +203,24 @@ Demo (`scripts/calibrate_detect_demo.py`): each participant's detector is calibr
 minutes of flow and of frustration and applied to the unseen third minute of each. Detectors that the
 demo registers are tagged `purpose = demo`.
 
-| Held-out third minute (40 participants) | Result |
+| Held-out third minute (43 participants) | Result |
 |---|---|
-| Flow minute scored above frustration minute | 29 / 40 (0.73; p = 0.003) |
-| Single-window AUC | 0.69 |
-| Correct labels (smoothed, threshold 0.5) | 64% (flow 67%, frustration 62%; p = 0.007) |
+| Flow minute scored above frustration minute | 32 / 43 (0.74; p = 0.001) |
+| Single-window AUC | 0.71 |
+| Correct labels (smoothed, threshold 0.5) | 66% (flow 69%, frustration 63%; p = 0.003) |
 
-Tests are one-sided against chance: an exact binomial test for the 29 of 40, and Wilcoxon signed-rank
+Tests are one-sided against chance: an exact binomial test for the 32 of 43, and Wilcoxon signed-rank
 tests for the label accuracy. The test minute has only six windows, so its labels are smoothed over the
 windows seen so far (10 to 60 s); in continuous use, the smoothing window would already be full.
 
-These scores are lower than in the main analysis (0.83), which tests every block of a segment; here
+These scores are lower than in the main analysis (0.84), which tests every block of a segment; here
 the detector only sees the first two minutes and must generalise forward in time to the last minute.
 The calibration-quality check stored with each detector did not clearly predict how well a person's
-detector did on the held-out minute: Spearman rho = 0.28 (p = 0.078) between calibration and held-out
-window AUC, and rho = 0.20 (p = 0.22) between calibration and held-out paired accuracy. It should not
+detector did on the held-out minute: Spearman rho = 0.27 (p = 0.075) between calibration and held-out
+window AUC, and rho = 0.19 (p = 0.22) between calibration and held-out paired accuracy. It should not
 be read as a per-person guarantee.
 
-A per-person label threshold was also tested and not kept. It was set from out-of-fold probabilities
+A per-person label threshold was also tested on the first 40 participants and not kept. It was set from out-of-fold probabilities
 on the calibration data (midpoint between the median smoothed probability of flow and of frustration).
 Correct labels: 64.2% vs 64.4% with the fixed 0.5 (3 participants better, 6 worse, 31 equal; paired
 Wilcoxon p = 0.81). The thresholds stayed close to 0.5 (0.42–0.62), so the label errors on the third
@@ -199,18 +236,24 @@ standardisation, so older detectors are checked too). Output columns: `flagged`,
 `out_of_range`, `n_out_of_range`; a calibration warning is added when calibration windows have signal
 problems. The thresholds are conventions chosen to catch rare extremes, not validated cut-offs.
 
-| On the study data (40 participants) | Windows flagged |
+| On the study data (43 participants) | Windows flagged |
 |---|---|
-| Breathing rate above 40 per minute (all 1,440 windows) | 3.9% (up to 79/min, probably artefact) |
+| Breathing rate above 40 per minute (all 1,548 windows) | 3.6% (up to 79/min, probably artefact) |
 | Heart rate outside 40–180 bpm | none (42–122 bpm) |
 | More than 20% of beats rejected | 0.1% (1 participant) |
 | EEG above 400 µV | 0.3% (3 participants) |
 | Range check, calibration windows (first two minutes) | 0% |
-| Range check, held-out third minute | 6.0% (19 participants) |
+| Range check, held-out third minute | 5.6% (19 participants) |
 
-In the demo setting, flagged windows were not classified worse: 65% correct (single window,
-p_flow > 0.5), the same as unflagged windows (46 of 480 held-out windows flagged; range flags 72% vs 64%, Fisher p = 0.43; signal flags,
-mostly breathing rate, 53% vs 65%, p = 0.33). So the flags mark unusual input, not wrong output.
+The three added participants had no flagged windows; their cleaned EEG stayed below 75 µV.
+
+In the demo setting, flagged windows were not classified worse (single window, p_flow > 0.5). Of 516
+held-out windows, 46 were flagged:
+- all flagged windows: 65% correct, vs 66% for unflagged windows;
+- range flags: 72% vs 65% (Fisher p = 0.55);
+- signal flags, mostly breathing rate: 53% vs 66% (p = 0.23).
+
+So the flags mark unusual input, not wrong output.
 Most breathing flags (35 of 56 windows) come from two participants (sub-03, sub-10) whose cleaned
 breathing signal is several times weaker and less regular than typical, so their detected breaths and
 breathing features are probably unreliable (checked by viewing their whole breathing signals with the
@@ -351,18 +394,20 @@ also been run on a local Docker installation. It is not published to an image re
 
 | Measure | Participants | Sign test |
 |---|---|---|
-| HF heart-rate variability lower in flow | 30 / 40 | p = 0.002 |
-| Breathing-rate variability lower in flow | 29 / 40 | p = 0.006 |
-| Occipital theta power higher in flow | 31 / 40 | p = 0.0007 |
+| HF heart-rate variability lower in flow | 32 / 43 | p = 0.002 |
+| Breathing-rate variability lower in flow | 32 / 43 | p = 0.002 |
+| Occipital theta power higher in flow | 33 / 43 | p = 0.0006 |
 
-All three point the same way whether flow came before or after frustration. HF was computed on
-2-minute windows; on fixed 120-s windows the count is 26/40. Lower HF variability in flow is consistent with reduced parasympathetic activity
+All three point the same way whether flow came before or after frustration. For example, HF is lower
+in flow in 20 of 27 people with flow first and in 12 of 16 with flow second. HF was computed on
+2-minute windows; on fixed 120-s windows the count is 28/43 (p = 0.066). With 40 participants the
+counts were 30/40, 29/40 and 31/40. Lower HF variability in flow is consistent with reduced parasympathetic activity
 reported in Khoshnoud et al. (2022).
 
 ## Limitations
 
 - **Time in session.** Boredom is always first (and therefore excluded), and flow precedes frustration
-  in 25 of 40 participants.
+  in 27 of 43 participants.
   Many signals drift over a session (theta falls, alpha rises), so time can mimic state effects. Results
   above are reported with time and order controls.
 - **One segment per state.** Each state is a single continuous 4-minute recording, so any two
@@ -372,14 +417,19 @@ reported in Khoshnoud et al. (2022).
   flow-specific marker needs repeated flow and frustration periods per participant, ideally across
   sessions. The same applies to the per-person explanations: the person-specific feature directions
   may reflect differences between the two recording periods rather than individual expressions of flow. 
-  An exploratory check on heart rate supports this: the direction of each person's heart-rate weight was unrelated to condition order (Fisher p = 1.0), but within-state drift (median largest drift 2.7 bpm) was about as large as the flow–frustration difference (median 2.3 bpm), so per-person differences cannot be clearly separated from variation within a recording period.
+  An exploratory check on heart rate supports this: the direction of each person's heart-rate weight was unrelated to condition order (Fisher p = 1.0), but within-state drift (median largest drift 2.6 bpm) was about as large as the flow–frustration difference (median 2.2 bpm), so per-person differences cannot be clearly separated from variation within a recording period.
 - **Condition-specific microstate maps.** A cross-fit of every condition's maps to every condition's
-  EEG showed that the microstate parameters depend mainly on which map set is fitted (partial η² ≈ 0.5)
-  rather than on which condition the EEG comes from (≈ 0.03). Differences between conditions found
+  EEG showed that the microstate parameters depend mainly on which map set is fitted (mean partial
+  η² 0.56) rather than on which condition the EEG comes from (0.035). Differences between conditions found
   with per-condition maps, as in the paper's replication, therefore partly reflect the maps
   themselves.
-- **Sample size.** With 40 participants, effects around 60% accuracy cannot be confirmed; the direction
-  results of the per-person models do not survive correction (FDR) for multiple features.
+- **Sample size.** With 43 participants, effects around 60% accuracy cannot be confirmed; the direction
+  results of the per-person models do not survive correction (FDR) for multiple features. The
+  across-participant scores changed noticeably when three participants were added (see section 2).
+- **Three participants from EEGLAB exports.** Participants 36, 43 and 44 start from 250-Hz exports
+  instead of the 1000-Hz BrainVision recordings. On five participants with both formats, this route
+  gave nearly the same features and identical within-person results (see Data), but small
+  differences, such as one ICA component more or less, are possible.
 - **Segment selection.** Segments were chosen as the clearest examples of each state; continuous
   real-world detection would be harder.
 - **Muscle activity.** Temporal electrodes are excluded from the main within-person analysis; frontal
@@ -421,6 +471,7 @@ Run in this order (each script's docstring lists its outputs):
 
 | Step | Script |
 |---|---|
+| Combine EEGLAB EEG with ECG + breathing (participants 36, 43, 44; once) | `python scripts/convert_eeglab_recordings.py` |
 | Clean EEG | `python scripts/preprocess_all.py` |
 | Microstate maps (individual and reference) | `python scripts/microstate_maps.py` |
 | Paper replication | `python scripts/replicate_with_paper_maps.py`, `python scripts/crossfit_check.py` |

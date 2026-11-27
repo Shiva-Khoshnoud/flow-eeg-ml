@@ -58,7 +58,7 @@ app = FastAPI(title="flowml detector service", version=flowml.__version__,
 
 # ---------------------------------------------------------------- helpers
 def _person(person):
-    if not PERSON_RE.match(person):
+    if not PERSON_RE.fullmatch(person):          # fullmatch: '$' alone would let a final newline through
         raise HTTPException(422, "person id may only contain letters, digits, '-' and '_' (max 64)")
     return person
 
@@ -77,6 +77,8 @@ def _table(windows):
         w[FEATURES] = w[FEATURES].apply(pd.to_numeric, errors="raise").astype(float)
     except (ValueError, TypeError):
         raise HTTPException(422, "feature values must be numbers (or null for missing)") from None
+    if np.isinf(w[FEATURES].to_numpy()).any():   # JSON 'Infinity' is accepted by the parser
+        raise HTTPException(422, "feature values must be finite numbers (or null for missing)")
     return w
 
 

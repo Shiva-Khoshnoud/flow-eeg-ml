@@ -86,3 +86,14 @@ def test_errors_are_clear(client):
     assert r.status_code == 422 and "must be numbers" in r.json()["detail"]
     r = client.post("/detectors/sub-99/calibrate", json={"windows": [], "register": False})
     assert r.status_code == 422 and "no windows" in r.json()["detail"]
+
+
+def test_infinite_values_and_newline_in_person_id_are_rejected(client):
+    import json
+    w = records(windows("flow", n=2))
+    w[0]["hr_mean"] = float("inf")                 # json.dumps writes Infinity, which the parser accepts
+    r = client.post("/detectors/sub-99/calibrate", content=json.dumps({"windows": w}),
+                    headers={"content-type": "application/json"})
+    assert r.status_code == 422 and "finite" in r.json()["detail"]
+    r = client.post("/detectors/sub-99%0A/calibrate", json={"windows": records(windows("flow", n=2))})
+    assert r.status_code == 422 and "person id" in r.json()["detail"]
