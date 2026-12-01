@@ -15,7 +15,7 @@ also builds and checks a Docker image of the web service. See [MODEL_CARD.md](MO
 
 | Question | Result |
 |---|---|
-| Do the paper's microstate results replicate with this pipeline? | Yes: 20 of 24 significance results match the paper's Table 1. |
+| Do the paper's microstate results replicate with this pipeline? | Yes: every significant result of the paper's Table 1 is reproduced; 4 effects not significant in the paper are significant here. |
 | Can flow be detected in a person the model has never seen? | Not reliably. One combined heart + breathing + EEG model is nominally above chance (0.68, p = 0.045, uncorrected; p = 0.31 after correction for the 7 feature sets); all others stay at chance once time in session is controlled for. |
 | Can flow be told apart from frustration within one person, after calibration? | Yes: with 10-s windows of EEG, heart and breathing features, the flow and frustration segments are separated in 84% of paired comparisons (chance 50%; 38 of 43 participants above chance). |
 | Which signals point to flow in most people? | None reliably: the most informative signals (heart rate, breathing, EEG complexity) differ in direction between people. Weak tendencies (higher central and occipital theta and steadier breathing in flow) do not survive correction. |
@@ -84,8 +84,12 @@ also builds and checks a Docker image of the web service. See [MODEL_CARD.md](MO
 ## Results
 
 ### 1. Replication of the paper
-Fitting the paper's Cartool maps to the paper's cleaned data (43 participants) reproduces 20 of 24
-significance results, including the flow effects (map E lower; B and F higher; C lower).
+Fitting the paper's Cartool maps to the paper's cleaned data (43 participants) reproduces every
+significant result of the paper's Table 1, including the flow effects (map E lower; B and F higher;
+C lower). No significant result of the paper is lost: all 15 significant effects are significant here
+too, and 5 of the paper's 9 non-significant effects are also non-significant here. The other 4 (GEV of
+map B; mean duration of maps A and D; occurrence of map D) are significant here but were not
+significant in the paper.
 
 ### 2. Flow vs frustration in new people (120-s windows)
 

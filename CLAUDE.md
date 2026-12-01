@@ -55,7 +55,8 @@ README.md has the full methods and results; MODEL_CARD.md the intended use and l
 `--reuse` reuses saved features (fast); without it, features are rebuilt from the recordings.
 
 ## Main results (n = 43, rerun 2026-11-26; the README is the reference)
-- Replication: 20 of 24 significance results of the paper's Table 1 reproduced.
+- Replication: all 15 significant effects of the paper's Table 1 reproduced; 4 effects not significant
+  in the paper are significant here (B GEV, A and D duration, D occurrence).
 - New people: after correction for 7 feature sets, no permutation-tested model beats chance once time
   in session and order are controlled for (best order-balanced paired accuracy 0.68, heart + breathing
   + EEG frequency + complexity, p = 0.045 uncorrected, BH p = 0.31).
